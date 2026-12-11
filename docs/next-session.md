@@ -5,8 +5,8 @@
 - Status: In review
 - Updated: 2026-12-11
 - This session: built Raftkeep from a blank repo: Raft (elections, replication, snapshots, membership), the key-value store with locks, leases, fencing and watches, a real HTTP node, the fault-injection harness with Porcupine checks (1,500 fixed seeds, 3,000 histories in CI), the `raftkeep` binary, the WebAssembly browser demo with a consensus explainer, CI, release workflow and docs.
-- Next step: Vin reviews and merges the PR, then publishes the first release and deploys the demo (steps below).
-- Waiting on Vin: merge the PR; push a `v0.1.0` tag to publish the release; deploy `dist/web` to Cloudflare Pages.
+- Next step: Vin merges PR #1, connects the repo to Cloudflare Pages and pushes the v0.1.0 tag (steps below).
+- Waiting on Vin: merge PR #1; connect the repo to Cloudflare Pages (or upload `dist/web`); push a `v0.1.0` tag to publish the release.
 
 ## Before anything
 
@@ -29,20 +29,53 @@
 
 ## Waiting on Vin: exact steps
 
-1. **Merge the PR** after reading it.
-2. **Publish the first release** (GitHub Actions builds and uploads the binaries; nothing to install):
-   ```sh
-   git checkout main && git pull
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-   The Release workflow runs the checks again, then creates the "Raftkeep v0.1.0" release with Linux, macOS and Windows binaries, `SHA256SUMS` and `raftkeep-web-demo.tar.gz`.
-3. **Deploy the demo to Cloudflare Pages** (free plan, Direct Upload, no build step on Cloudflare):
-   - Get the files: either download the `raftkeep-web` artifact from the PR's latest CI run, or the `raftkeep-web-demo.tar.gz` file from the release, or run `sh scripts/build-web.sh` locally (needs Go 1.24).
-   - Cloudflare dashboard > Workers & Pages > Create > Pages > Upload assets. Project name `raftkeep`. Upload the folder's contents (`index.html`, `app.js`, `style.css`, `wasm_exec.js`, `raftkeep.wasm`, `_headers`).
-   - Or from a terminal: `npx wrangler pages deploy dist/web --project-name raftkeep`.
-   - Open the `*.pages.dev` address and check that the cluster appears and elects a leader. The `_headers` file sets the CSP; the page needs `'wasm-unsafe-eval'` and nothing from other sites.
-4. Optional: add the live demo address to the README.
+### 1. Merge the PR
+
+Open https://github.com/vincentwesley/raftkeep/pull/1, read it, and merge it (squash is fine). CI must be green first; it was green on the last push.
+
+### 2. Put the demo live on Cloudflare Pages (free plan)
+
+Recommended: connect the repo, so Cloudflare rebuilds the demo on every push to `main`. Cloudflare's build image can install any Go version through `GO_VERSION`.
+
+1. Cloudflare dashboard > **Workers & Pages** > **Create** > **Pages** tab > **Connect to Git**.
+2. Pick GitHub, and when asked, let the Cloudflare Pages app access the `vincentwesley/raftkeep` repository (only that repository is enough). Select `raftkeep` and click **Begin setup**.
+3. Fill in the build settings exactly:
+   - Project name: `raftkeep` (the demo will be at `raftkeep.pages.dev` if the name is free)
+   - Production branch: `main`
+   - Framework preset: `None`
+   - Build command: `sh scripts/build-web.sh`
+   - Build output directory: `dist/web`
+   - Root directory: leave empty
+   - Environment variables (expand **Environment variables (advanced)**): add `GO_VERSION` = `1.24.7`
+4. Click **Save and Deploy**. The first build takes a minute or two.
+5. Open the `*.pages.dev` address. You should see three nodes elect a leader within a few seconds. If the page says it could not load the cluster, open the browser console and send me the error.
+6. Optional, to save build minutes: in the project's build settings, set preview deployments to **None**, so only `main` builds.
+
+If you would rather not connect GitHub, use Direct Upload instead:
+
+1. Download the `raftkeep-web` artifact from the latest green CI run on the PR (Checks tab > CI > Summary > Artifacts), and unzip it. Or run `sh scripts/build-web.sh` on your PC (needs Go 1.24), which writes `dist/web`.
+2. Cloudflare dashboard > **Workers & Pages** > **Create** > **Pages** tab > **Upload assets**, project name `raftkeep`, then drag in the folder's six files: `index.html`, `app.js`, `style.css`, `wasm_exec.js`, `raftkeep.wasm`, `_headers`.
+3. Click **Deploy site**. (From a terminal instead: `npx wrangler pages deploy dist/web --project-name raftkeep`.)
+4. With Direct Upload, later changes need a new upload.
+
+The `_headers` file sets a strict Content Security Policy. The page needs nothing from other sites; `'wasm-unsafe-eval'` is there only so the browser can run the WebAssembly.
+
+### 3. Publish the first release
+
+After the merge, on your PC:
+
+```sh
+git checkout main
+git pull
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The Release workflow then runs the checks again and creates the "Raftkeep v0.1.0" GitHub release with Linux, macOS and Windows binaries, `SHA256SUMS` and `raftkeep-web-demo.tar.gz`. Check it under the repo's **Releases**. Nothing else to set up; it uses GitHub's built-in token.
+
+### 4. Afterwards
+
+Add the live demo address to the top of README.md (or ask me to), and mark the project done.
 
 ## Known gaps
 
