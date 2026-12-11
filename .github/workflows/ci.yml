@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test and fault-injection check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identity check (only vincentwesley and Dependabot commits)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then range="origin/$BASE_REF..HEAD"; else range="HEAD^!"; fi
+          bad=$(git log --no-merges --format='%ae' "$range" \
+            | grep -v -x -F -e '221810966+vincentwesley@users.noreply.github.com' \
+                       -e '49699333+dependabot[bot]@users.noreply.github.com' || true)
+          if [ -n "$bad" ]; then echo "Unexpected commit author email(s):"; echo "$bad" | sort -u; exit 1; fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Formatting
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - name: Unit tests with the race detector
+        run: go test -race -short ./...
+      - name: Fault-injection suites (fixed seeds, linearizability checked)
+        run: go run ./cmd/raftkeep check -report "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Release binaries and browser demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build binaries
+        run: sh scripts/build-release.sh "$(git describe --tags --always --dirty)"
+      - name: Build the browser demo
+        run: sh scripts/build-web.sh
+      - name: Smoke-test the demo's WebAssembly
+        run: node scripts/smoke-wasm.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: raftkeep-binaries
+          path: dist/release/
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: raftkeep-web
+          path: dist/web/
+          retention-days: 14

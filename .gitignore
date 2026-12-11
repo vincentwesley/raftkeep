@@ -1,0 +1,15 @@
+# Secrets and local config
+.env*
+!.env.example
+.dev.vars
+
+# Build output and local data
+dist/
+raftkeep-data/
+data/
+*.db
+test-results/
+*.test
+*.out
+/raftkeep
+/raftkeep.exe
