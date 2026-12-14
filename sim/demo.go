@@ -3,6 +3,7 @@ package sim
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -72,6 +73,8 @@ type DemoNode struct {
 	Last     uint64            `json:"last"`
 	Snap     uint64            `json:"snap"`
 	Voters   []uint64          `json:"voters"`
+	VotedFor uint64            `json:"votedFor"`
+	Timer    float64           `json:"timer"` // share of the election timeout used up (followers and candidates)
 	Side     int               `json:"side"`
 	Log      []DemoEntry       `json:"log"`
 	KV       []kv.KeyValue     `json:"kv"`
@@ -79,11 +82,16 @@ type DemoNode struct {
 	Progress map[string]string `json:"progress,omitempty"`
 }
 
+// demoLogTail is how many of each node's newest log entries the page gets:
+// enough for the side-by-side log view.
+const demoLogTail = 16
+
 // DemoEntry is one log entry, described.
 type DemoEntry struct {
 	Index uint64 `json:"i"`
 	Term  uint64 `json:"t"`
 	Text  string `json:"x"`
+	Mine  bool   `json:"me,omitempty"` // a request you sent from the page
 }
 
 // DemoMsg is one message in flight.
@@ -108,6 +116,7 @@ type DemoState struct {
 	YourSide   int          `json:"yourSide"`
 	DropRate   float64      `json:"dropRate"`
 	Chaos      bool         `json:"chaos"`
+	Background bool         `json:"background"`
 	Log        []Narration  `json:"log"`
 	Results    []DemoResult `json:"results"`
 	YouBusy    bool         `json:"youBusy"`
@@ -122,7 +131,7 @@ func (d *Demo) State() DemoState {
 	s := d.s
 	st := DemoState{
 		Now: s.now, Seed: s.cfg.Seed, You: d.you.id, Partition: s.group != nil, DropRate: s.dropRate, Chaos: d.chaos,
-		YourSide: s.group[d.you.id], Results: d.lastResults(), YouBusy: d.you.Busy(),
+		Background: !s.bgPaused, YourSide: s.group[d.you.id], Results: d.lastResults(), YouBusy: d.you.Busy(),
 		KVOps: len(s.kvOps), LockOps: len(s.lockOps), Violations: append([]string{}, s.violations...), Stats: s.stats,
 		Nodes: []DemoNode{}, Messages: []DemoMsg{},
 	}
@@ -139,8 +148,12 @@ func (d *Demo) State() DemoState {
 				dn.Voters = append(dn.Voters, uint64(v))
 			}
 			dn.Voter = ns.Config.Contains(id)
-			for _, e := range node.LogTail(8) {
-				dn.Log = append(dn.Log, DemoEntry{Index: e.Index, Term: e.Term, Text: describeEntry(e)})
+			dn.VotedFor = uint64(ns.VotedFor)
+			if dn.Voter && ns.State != raft.Leader && ns.ElectionTimeout > 0 {
+				dn.Timer = math.Round(min(1, float64(ns.ElectionElapsed)/float64(ns.ElectionTimeout))*100) / 100
+			}
+			for _, e := range node.LogTail(demoLogTail) {
+				dn.Log = append(dn.Log, DemoEntry{Index: e.Index, Term: e.Term, Text: describeEntry(e), Mine: d.isMine(e)})
 			}
 			kvs := n.srv.Store().KVs()
 			dn.KV = kvs[:min(len(kvs), 12)]
@@ -165,6 +178,15 @@ func (d *Demo) State() DemoState {
 func (d *Demo) lastResults() []DemoResult {
 	r := d.s.demoResults
 	return append([]DemoResult{}, r[max(0, len(r)-12):]...)
+}
+
+// isMine reports whether a log entry is a request from your client.
+func (d *Demo) isMine(e raft.Entry) bool {
+	if e.Type != raft.EntryNormal {
+		return false
+	}
+	var r kv.Request
+	return json.Unmarshal(e.Data, &r) == nil && r.ClientID == d.you.id
 }
 
 func describeEntry(e raft.Entry) string {
@@ -255,6 +277,42 @@ func (d *Demo) Act(a Action) (string, error) {
 			s.setGroups(g)
 		}
 		return "moved", nil
+	case "kill-leader":
+		l := s.leader()
+		if l == nil {
+			return "", fmt.Errorf("there is no leader right now")
+		}
+		s.kill(l.id)
+		return fmt.Sprintf("leader %d crashed", l.id), nil
+	case "restart-all":
+		n := 0
+		for _, nid := range s.nodeIDs {
+			if !s.nodes[nid].up {
+				s.restart(nid)
+				n++
+			}
+		}
+		if n == 0 {
+			return "", fmt.Errorf("every node is already running")
+		}
+		return fmt.Sprintf("%d node(s) restarted", n), nil
+	case "split-leader": // the leader and as many others as still leaves it short of a majority
+		l := s.leader()
+		if l == nil {
+			return "", fmt.Errorf("there is no leader right now")
+		}
+		small := (len(s.nodeIDs) - 1) / 2
+		g := map[uint64]int{uint64(l.id): 1}
+		for _, nid := range s.nodeIDs {
+			if len(g) >= small {
+				break
+			}
+			if nid != l.id {
+				g[uint64(nid)] = 1
+			}
+		}
+		s.setGroups(g)
+		return fmt.Sprintf("network split: leader %d is on the small side", l.id), nil
 	case "isolate-leader":
 		l := s.leader()
 		if l == nil {
@@ -278,6 +336,19 @@ func (d *Demo) Act(a Action) (string, error) {
 		} else if !a.On && d.chaos {
 			d.chaos = false
 			s.narrate("random faults off")
+		}
+		return "ok", nil
+	case "background": // pause or resume the background clients
+		if !a.On && !s.bgPaused {
+			s.bgPaused = true
+			s.narrate("background clients paused: only your requests (and new leaders' no-ops) reach the log")
+		} else if a.On && s.bgPaused {
+			s.bgPaused = false
+			for _, f := range s.parked {
+				s.after(1+s.rng.Int63n(50), f)
+			}
+			s.parked = nil
+			s.narrate("background clients resumed")
 		}
 		return "ok", nil
 	case "add-node":

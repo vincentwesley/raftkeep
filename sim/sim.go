@@ -158,6 +158,12 @@ type Sim struct {
 	dropRate    float64
 	longTail    bool
 	stopIssuing bool
+	// The demo's "background clients" switch. While bgPaused, each workload
+	// client parks its next step in parked instead of running it; resuming
+	// runs each parked step once, so no client ever runs two loops. The CI
+	// suites never set it.
+	bgPaused bool
+	parked   []func()
 
 	clock       int64 // logical time for histories
 	kvOps       []porcupine.Operation

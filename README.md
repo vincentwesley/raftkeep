@@ -6,7 +6,7 @@ A small replicated key-value store and lock service, in the spirit of etcd, buil
 - **Key-value store:** get, put, delete, compare-and-swap, prefix ranges, revisions, exactly-once retries.
 - **Locks with leases and fencing tokens**, session-bound keys, and **watches** that never skip or repeat an event.
 - **Fault-injection harness:** a deterministic in-process network that crashes nodes, splits the network and loses messages, with every history checked for linearizability by [Porcupine](https://github.com/anishathalye/porcupine).
-- **Browser demo:** the same code compiled to WebAssembly. Kill nodes, split the network, send requests and check the result yourself.
+- **Browser demo:** the same code compiled to WebAssembly. An eight-step guided tour for newcomers, a live picture of elections (with each node's election timer), the nodes' logs side by side, and buttons to crash nodes, split the network, send requests and check the result yourself.
 
 Developed and owned by Vin, Vin's Atelier.
 
@@ -49,6 +49,8 @@ cd dist/web && python3 -m http.server 8000  # then open http://localhost:8000
 ```
 
 `dist/web` is a plain static site (HTML, CSS, JavaScript and a 4 MB WebAssembly file) with a strict Content Security Policy in `_headers`, ready for Cloudflare Pages.
+
+The page draws what the real cluster reports; nothing on it is a canned animation. `web/explain.js` turns the cluster state into the plain-language status line, the side-by-side log view and the guided tour's checks. `node --test web/explain.test.js` tests it, and `node scripts/smoke-wasm.mjs` walks the whole tour against the WebAssembly cluster (both run in CI).
 
 ## Guarantees and limits
 

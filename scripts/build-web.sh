@@ -7,7 +7,7 @@ rm -rf "$out"
 mkdir -p "$out"
 GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$out/raftkeep.wasm" ./cmd/wasm
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$out/wasm_exec.js"
-cp web/index.html web/app.js web/style.css web/_headers "$out/"
+cp web/index.html web/app.js web/explain.js web/style.css web/_headers "$out/"
 # Every deployed file must stay under Cloudflare's 25 MiB limit.
 for f in "$out"/*; do
   size=$(wc -c < "$f")
