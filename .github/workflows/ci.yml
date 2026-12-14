@@ -58,7 +58,9 @@ jobs:
         run: sh scripts/build-release.sh "$(git describe --tags --always --dirty)"
       - name: Build the browser demo
         run: sh scripts/build-web.sh
-      - name: Smoke-test the demo's WebAssembly
+      - name: Demo page logic tests
+        run: node --test web/explain.test.js
+      - name: Smoke-test the demo's WebAssembly (and walk its guided tour)
         run: node scripts/smoke-wasm.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

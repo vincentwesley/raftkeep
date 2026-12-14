@@ -3,10 +3,10 @@
 ## Status
 
 - Status: In review
-- Updated: 2026-12-11
-- This session: built Raftkeep from a blank repo: Raft (elections, replication, snapshots, membership), the key-value store with locks, leases, fencing and watches, a real HTTP node, the fault-injection harness with Porcupine checks (1,500 fixed seeds, 3,000 histories in CI), the `raftkeep` binary, the WebAssembly browser demo with a consensus explainer, CI, release workflow and docs.
-- Next step: Vin merges PR #1, connects the repo to Cloudflare Pages and pushes the v0.1.0 tag (steps below).
-- Waiting on Vin: merge PR #1; connect the repo to Cloudflare Pages (or upload `dist/web`); push a `v0.1.0` tag to publish the release.
+- Updated: 2026-12-14
+- This session: demo upgrade (draft PR #2, stacked on PR #1): guided tour of eight steps run on the live cluster, plain-language status line, logs side by side (terms, commit point, your entries, snapshots, entries about to be replaced), election-timer rings, crown on the leader, Crash the leader / Split the network / Restart crashed nodes buttons, and a Background clients switch for a quiet log. Tests: Go (timer in raft.Status, new demo actions, background switch), `node --test web/explain.test.js`, and the WebAssembly smoke test now walks the whole tour on 3 and 5 nodes.
+- Next step: Vin merges PR #1, then PR #2, then does the Cloudflare Pages and v0.1.0 steps below.
+- Waiting on Vin: merge PR #1, then PR #2; connect the repo to Cloudflare Pages (or upload `dist/web`); push a `v0.1.0` tag to publish the release; look at the demo once in a real browser.
 
 ## Before anything
 
@@ -25,13 +25,16 @@
 
 - All tests pass with `-race`. The full suites: 1,500 runs, 3,000 histories, about 355,000 operations, 0 failures.
 - Planted bugs used to test the harness (all caught): stale local reads, votes without the log check, ignoring fencing tokens, no deduplication. Commit-by-counting old terms is caught by a unit test only.
-- The demo page was tested in a headless DOM (jsdom) and the WebAssembly module in Node; it has not been looked at in a real browser yet.
+- The demo page was tested in a headless DOM (jsdom, driving the real WebAssembly cluster through the whole tour) and the WebAssembly module in Node; it has not been looked at in a real browser yet, so layout and colours are unchecked by eye.
+- Page logic that reads the cluster state lives in `web/explain.js` (pure, tested). `app.js` only draws and forwards clicks. The background-clients switch parks each workload client's next step (`Sim.bgPaused` / `parked`); the CI suites never set it, and the check table is unchanged (1,500 runs, 355,222 operations).
 
 ## Waiting on Vin: exact steps
 
-### 1. Merge the PR
+### 1. Merge the PRs
 
 Open https://github.com/vincentwesley/raftkeep/pull/1, read it, and merge it (squash is fine). CI must be green first; it was green on the last push.
+
+Then open https://github.com/vincentwesley/raftkeep/pull/2 (the demo upgrade). After #1 is merged, GitHub retargets it to `main`; if it shows a conflict, ask me to update the branch. Click **Ready for review**, wait for CI to go green, and merge it (squash is fine).
 
 ### 2. Put the demo live on Cloudflare Pages (free plan)
 
@@ -54,7 +57,7 @@ Recommended: connect the repo, so Cloudflare rebuilds the demo on every push to 
 If you would rather not connect GitHub, use Direct Upload instead:
 
 1. Download the `raftkeep-web` artifact from the latest green CI run on the PR (Checks tab > CI > Summary > Artifacts), and unzip it. Or run `sh scripts/build-web.sh` on your PC (needs Go 1.24), which writes `dist/web`.
-2. Cloudflare dashboard > **Workers & Pages** > **Create** > **Pages** tab > **Upload assets**, project name `raftkeep`, then drag in the folder's six files: `index.html`, `app.js`, `style.css`, `wasm_exec.js`, `raftkeep.wasm`, `_headers`.
+2. Cloudflare dashboard > **Workers & Pages** > **Create** > **Pages** tab > **Upload assets**, project name `raftkeep`, then drag in the folder's seven files: `index.html`, `app.js`, `explain.js`, `style.css`, `wasm_exec.js`, `raftkeep.wasm`, `_headers`.
 3. Click **Deploy site**. (From a terminal instead: `npx wrangler pages deploy dist/web --project-name raftkeep`.)
 4. With Direct Upload, later changes need a new upload.
 

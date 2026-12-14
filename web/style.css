@@ -129,3 +129,77 @@ output { font-family: var(--mono); color: var(--text); }
   .node-circle { transition: stroke .3s ease, fill .3s ease; }
   .node.leader .node-circle { filter: drop-shadow(0 0 6px rgba(79, 224, 160, .6)); }
 }
+
+/* ---- term colours: the colour only tells terms apart ---- */
+.t0 { --tc: #6cc4e8; }
+.t1 { --tc: #4fe0a0; }
+.t2 { --tc: #a996e0; }
+.t3 { --tc: #e9a07f; }
+.t4 { --tc: #e8c468; }
+.t5 { --tc: #e889c0; }
+.loglist .term { color: var(--tc, var(--lavender)); }
+.node .tterm { fill: var(--tc); font-weight: 700; }
+
+/* ---- plain-language summary ---- */
+.stagecol { min-width: 0; }
+.summary { border-left: 5px solid var(--accent); padding: 10px 14px; }
+.summary.warn { border-left-color: var(--amber); }
+.summary.bad { border-left-color: var(--danger); }
+.sumtitle { margin: 0; font-weight: 700; font-size: 1.1rem; }
+.summary.ok .sumtitle { color: var(--accent); }
+.summary.warn .sumtitle { color: var(--amber); }
+.summary.bad .sumtitle { color: var(--danger); }
+.sumtext { margin: 4px 0 0; color: #cfd9c6; min-height: 3em; }
+
+/* ---- the cluster picture ---- */
+.timer-bg { fill: none; stroke: #263021; stroke-width: 4; }
+.timer { fill: none; stroke: #8da784; stroke-width: 4; stroke-linecap: butt; }
+.timer.late { stroke: var(--amber); }
+.crown { fill: var(--accent); stroke: #0d1a12; stroke-width: 1.5; }
+.sw.ring { background: none; border: 2px solid #8da784; width: 11px; height: 11px; }
+
+/* ---- guided tour ---- */
+.tour { border-color: #3c5a44; box-shadow: 0 0 0 1px #0a0d08, 0 0 22px rgba(79, 224, 160, .12); }
+.tour h2 { margin: 0 0 6px; font-size: 1.15rem; color: var(--accent); }
+.tour h3 { color: var(--text); font-size: 1.1rem; margin: 2px 0 6px; }
+.tour h3:focus { outline: none; }
+.tour p { margin: 0 0 8px; }
+.tour .sub { margin: 0; }
+.watch { color: #cfd9c6; font-size: .92rem; border-left: 3px solid var(--peach); padding-left: 8px; }
+.watch strong { color: var(--peach); font-weight: 600; }
+.seen { color: var(--accent); font-weight: 600; min-height: 1.5em; margin: 0; }
+.tourdots { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0 0 8px; }
+.tourdots li { flex: 1; height: 5px; background: #2a3424; }
+.tourdots li.done { background: #3f8a66; }
+.tourdots li.now { background: var(--accent); }
+
+/* ---- logs side by side ---- */
+.logs h2 { margin-top: 0; }
+.gridwrap { overflow-x: auto; margin-top: 8px; }
+.loggrid { border-collapse: separate; border-spacing: 3px; font-family: var(--mono); font-size: .85rem; }
+.loggrid thead th { color: var(--muted); font-weight: 400; font-size: .75rem; text-align: center; min-width: 30px; padding: 0 0 2px; }
+.loggrid thead th:first-child { text-align: left; }
+.loggrid thead th.commit { color: var(--accent); font-weight: 700; }
+.loggrid thead th.commit::after { content: "▼"; display: block; font-size: .65rem; line-height: 1; }
+.loggrid th.who { text-align: left; font-weight: 600; padding-right: 8px; white-space: nowrap; color: var(--text); }
+.loggrid th.who span { display: block; font-weight: 400; font-size: .72rem; color: var(--muted); }
+.loggrid th.who.leader span { color: var(--accent); }
+.loggrid th.who.down, .loggrid th.who.down span { color: var(--danger); }
+.loggrid td, .box {
+  width: 30px; height: 30px; text-align: center; vertical-align: middle; font-weight: 700;
+  border: 2px solid transparent;
+}
+.k-committed { background: var(--tc); color: #0d1a12; border-color: var(--tc); }
+.k-uncommitted { color: var(--tc); border: 2px dashed var(--tc); }
+.k-conflict { color: var(--danger); border: 2px solid var(--danger); text-decoration: line-through; }
+.k-snapshot { background: repeating-linear-gradient(45deg, #2c3626 0 4px, #1b2217 4px 8px); }
+.k-missing { border: 1px dotted #2c3626; }
+.k-down { background: #1e1513; }
+.k-hidden { border: 1px dotted #2c3626; }
+.loggrid td.at-commit { box-shadow: 4px 0 0 -1px var(--accent); }
+.gridlegend { margin-top: 8px; gap: 6px 16px; }
+.gridlegend li { display: inline-flex; align-items: center; gap: 6px; }
+.box { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; font-family: var(--mono); font-size: .75rem; }
+.box.commitmark { width: 4px; height: 22px; background: var(--accent); }
+.loggrid td.mine, .box.mine { outline: 3px solid var(--peach); outline-offset: 1px; }
+.loglist li.mine { color: var(--peach); }

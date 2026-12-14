@@ -866,6 +866,12 @@ type Status struct {
 	SnapIndex uint64
 	Config    Config
 	Progress  map[NodeID]ProgressStatus
+	// ElectionElapsed and ElectionTimeout are in ticks. For a follower or
+	// candidate the timeout is its current randomized one: when elapsed
+	// reaches it, the node starts an election. For a leader it is the
+	// check-quorum interval.
+	ElectionElapsed int
+	ElectionTimeout int
 }
 
 // Status returns a copy of the node's state.
@@ -873,9 +879,10 @@ func (n *Node) Status() Status {
 	s := Status{
 		ID: n.id, Term: n.term, VotedFor: n.votedFor, State: n.state, Lead: n.lead,
 		Commit: n.commit, Applied: n.applied, LastIndex: n.lastIndex(), SnapIndex: n.snap.Index,
-		Config: n.cfg.Clone(),
+		Config: n.cfg.Clone(), ElectionElapsed: n.electionElapsed, ElectionTimeout: n.randomTimeout,
 	}
 	if n.state == Leader {
+		s.ElectionTimeout = n.electionTimeout
 		s.Progress = map[NodeID]ProgressStatus{}
 		for id, pr := range n.prs {
 			s.Progress[id] = ProgressStatus{Match: pr.Match, Next: pr.Next, State: pr.State.String(), RecentActive: pr.RecentActive}
