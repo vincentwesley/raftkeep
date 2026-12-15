@@ -120,7 +120,7 @@ func Start(opts Options) (*Node, error) {
 	mux.HandleFunc("GET /v1/status", n.handleStatus)
 	mux.HandleFunc("GET /v1/watch", n.handleWatch)
 	mux.HandleFunc("POST /v1/members", n.handleMembers)
-	n.httpSrv = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	n.httpSrv = &http.Server{Handler: guard(mux), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	go n.loop()
 	go func() {
 		if err := n.httpSrv.Serve(n.ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
