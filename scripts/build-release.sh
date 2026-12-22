@@ -1,0 +1,18 @@
+#!/bin/sh
+# Builds release binaries into dist/release with a SHA256SUMS file.
+# Usage: scripts/build-release.sh [version]
+set -eu
+cd "$(dirname "$0")/.."
+version=${1:-dev}
+out=dist/release
+rm -rf "$out"
+mkdir -p "$out"
+for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+  os=${target%/*}
+  arch=${target#*/}
+  name="raftkeep-$version-$os-$arch"
+  [ "$os" = windows ] && name="$name.exe"
+  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=$version" -o "$out/$name" ./cmd/raftkeep
+done
+(cd "$out" && sha256sum raftkeep-* > SHA256SUMS)
+ls -l "$out"
