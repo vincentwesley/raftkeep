@@ -1,5 +1,7 @@
 {
   "showcase": {
-    "tagline": "A replicated key-value store and lock service built from scratch on Raft, with fault-injection checks and a browser demo."
+    "tagline": "A replicated key-value store and lock service built from scratch on Raft, with fault-injection checks and a browser demo.",
+    "image": "docs/screenshots/demo-1280.png",
+    "site": "https://raftkeep.pages.dev"
   }
 }

@@ -43,6 +43,10 @@ Run nodes as separate processes with `raftkeep serve -id 1 -peers 1=127.0.0.1:70
 
 ### The browser demo
 
+Live at https://raftkeep.pages.dev.
+
+![The browser demo: node 1 leads term 1 while the guided tour's first step, Watch the first election, has just passed](docs/screenshots/demo-1280.png)
+
 ```sh
 sh scripts/build-web.sh                     # writes dist/web
 cd dist/web && python3 -m http.server 8000  # then open http://localhost:8000
