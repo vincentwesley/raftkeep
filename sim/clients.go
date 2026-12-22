@@ -115,6 +115,10 @@ func (s *Sim) kvClientNext(c *Client) {
 	if s.stopIssuing {
 		return
 	}
+	if s.bgPaused {
+		s.parked = append(s.parked, func() { s.kvClientNext(c) })
+		return
+	}
 	key := fmt.Sprintf("k%d", s.rng.Intn(max(1, s.cfg.Keys)))
 	in := check.KVInput{Key: key}
 	r := kv.Request{Key: key}
@@ -198,6 +202,10 @@ func (s *Sim) lockClientNext(lc *lockClient) {
 	if s.stopIssuing {
 		return
 	}
+	if s.bgPaused {
+		s.parked = append(s.parked, func() { s.lockClientNext(lc) })
+		return
+	}
 	next := func() { s.after(5+s.think(40), func() { s.lockClientNext(lc) }) }
 	if lc.session == 0 {
 		lc.op.do(kv.Request{Op: kv.OpSessionNew, TTL: lockSessionTTL}, func(res kv.Result, ok bool) {
@@ -270,7 +278,7 @@ func (s *Sim) startKeepAlive(lc *lockClient) {
 			lc.kaActive = false
 			return
 		}
-		if lc.paused || lc.ka.Busy() {
+		if lc.paused || s.bgPaused || lc.ka.Busy() {
 			s.after(lockSessionTTL/4, loop)
 			return
 		}

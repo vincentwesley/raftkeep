@@ -35,4 +35,24 @@ if (!last || !last.result.startsWith('"green"')) throw new Error("bad read after
 const c = call("check");
 if (!c.ok) throw new Error("check failed: " + JSON.stringify(c));
 console.log(`wasm smoke ok: leader ${leader.id} killed, read "${last.result}", ${c.kvOps} kv + ${c.lockOps} lock ops linearizable`);
+
+// Walk the page's guided tour on a fresh cluster: every step's action must
+// work, and its "watch for" effect must show up within 10 s of cluster time.
+const E = globalThis.require(path.join(dir, "explain.js"));
+for (const nodes of [3, 5]) {
+  s = call("new", { seed: 3, nodes });
+  for (const step of E.TOUR) {
+    const base = E.tourBase(s);
+    const extra = {};
+    if (step.act === "check") extra.checked = call("check").ok;
+    else if (step.act) call("act", step.act);
+    let ms = 0;
+    for (; ms < 10000 && !E.tourDone(step.id, base, (s = call("state")), extra); ms += 50) call("step", 50);
+    if (!E.tourDone(step.id, base, s, extra)) throw new Error(`${nodes} nodes: tour step "${step.id}" never showed its effect`);
+    // The page's other readings must not throw at any point of the tour.
+    E.summary(s);
+    E.logGrid(s, 16);
+  }
+  console.log(`tour ok on ${nodes} nodes: ${E.TOUR.length} steps, ended at ${(s.now / 1000).toFixed(1)} s, "${E.summary(s).title}"`);
+}
 process.exit(0);

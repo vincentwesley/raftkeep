@@ -327,3 +327,34 @@ func TestConfChangeEncoding(t *testing.T) {
 		t.Fatal("expected error for malformed input")
 	}
 }
+
+// TestStatusReportsElectionTimer: the demo draws each follower's countdown to
+// an election from Status, so it must count up with ticks, reset when the
+// leader is heard, and stay within the randomized timeout.
+func TestStatusReportsElectionTimer(t *testing.T) {
+	nw := newNetwork(t, 1, 2, 3)
+	l := nw.elect()
+	var f *Node
+	for _, id := range nw.ids() {
+		if id != l.ID() {
+			f = nw.nodes[id]
+			break
+		}
+	}
+	st := f.Status()
+	if st.ElectionTimeout < 10 || st.ElectionTimeout >= 20 {
+		t.Fatalf("follower timeout %d ticks, want 10 to 19", st.ElectionTimeout)
+	}
+	before := st.ElectionElapsed
+	f.Tick()
+	if got := f.Status().ElectionElapsed; got != before+1 {
+		t.Fatalf("elapsed %d after a tick, want %d", got, before+1)
+	}
+	nw.tick(2) // the leader's heartbeat resets the follower's timer
+	if got := f.Status().ElectionElapsed; got > 2 {
+		t.Fatalf("elapsed %d after hearing the leader, want at most 2", got)
+	}
+	if ls := l.Status(); ls.ElectionTimeout != 10 || ls.ElectionElapsed >= 10 {
+		t.Fatalf("leader timer %d/%d, want the check-quorum interval of 10", ls.ElectionElapsed, ls.ElectionTimeout)
+	}
+}

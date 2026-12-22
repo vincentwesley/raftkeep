@@ -4,6 +4,7 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
+  const E = window.RaftkeepExplain;
   const SVG = "http://www.w3.org/2000/svg";
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -16,6 +17,10 @@
   let lastCards = 0;
   let lastEventCount = -1;
   let ready = false;
+  let lastSummary = "";
+  let lastGrid = "";
+  const gridCaption = $("loggrid").querySelector("caption");
+  const tour = { step: 0, base: null, seen: false, checked: false };
 
   if (reduceMotion) {
     $("animate").checked = false;
@@ -43,6 +48,9 @@
   }
 
   function setStatus(text) { $("status").textContent = text; }
+
+  // Six term colours (see explain.js); the colour only tells terms apart.
+  const termCls = (t) => "tc " + E.termClass(t);
 
   // ---- layout ----
 
@@ -113,10 +121,29 @@
       const p = pos[n.id];
       const role = !n.up ? "down" : n.voter ? n.state.replace("-", "") : "learner";
       const g = el("g", { class: "node " + role, transform: `translate(${p.x},${p.y})` }, nodes);
+      if (n.up && n.voter && n.state !== "leader") {
+        // The election timer: when the ring is full, this node asks for votes.
+        const C = 2 * Math.PI * 41;
+        const fill = animate ? n.timer : Math.round(n.timer * 4) / 4; // quarter steps when motion is reduced
+        el("circle", { r: 41, class: "timer-bg" }, g);
+        el("circle", { r: 41, class: "timer" + (n.timer > 0.8 ? " late" : ""), transform: "rotate(-90)",
+          "stroke-dasharray": `${(C * fill).toFixed(1)} ${C.toFixed(1)}` }, g);
+      }
+      if (n.up && n.state === "leader") {
+        el("path", { d: "M-13,-40 L-13,-49 L-6.5,-44 L0,-52 L6.5,-44 L13,-49 L13,-40 Z", class: "crown" }, g);
+      }
       el("circle", { r: 34, class: "node-circle" }, g);
       el("text", { y: 2, class: "nid" }, g).textContent = n.id;
-      el("text", { y: 18, class: "nrole" }, g).textContent = !n.up ? "down" : n.voter ? n.state : "not a voter";
-      el("text", { y: 52, class: "nrole" }, g).textContent = n.up ? `term ${n.term} · commit ${n.commit}` : "";
+      let label = !n.up ? "down" : !n.voter ? "not a voter" : n.state;
+      if (n.up && n.voter && n.state === "follower" && !n.leader && n.votedFor && n.votedFor !== n.id) label = `votes for ${n.votedFor}`;
+      if (n.up && n.state === "candidate") label = "wants votes";
+      if (n.up && n.state === "pre-candidate") label = "pre-vote";
+      el("text", { y: 18, class: "nrole" }, g).textContent = label;
+      if (n.up) {
+        const info = el("text", { y: 58, class: "nrole" }, g);
+        el("tspan", { class: "tterm " + E.termClass(n.term) }, info).textContent = `term ${n.term}`;
+        el("tspan", {}, info).textContent = ` · commit ${n.commit}`;
+      }
     });
 
     const you = el("g", { class: "you" }, nodes);
@@ -191,10 +218,10 @@
       const side = state.partition ? (n.side === 1 ? " · cut-off side" : " · main side") : "";
       c.facts.textContent = `term ${n.term} · commit ${n.commit} · applied ${n.applied} · last ${n.last}` +
         (n.snap ? ` · snapshot at ${n.snap}` : "") + ` · voters ${(n.voters || []).join(",")}${side}`;
-      c.log.replaceChildren(...(n.log || []).map((e) => {
-        const row = li("", e.i > n.commit ? "uncommitted" : "");
+      c.log.replaceChildren(...(n.log || []).slice(-8).map((e) => {
+        const row = li("", (e.i > n.commit ? "uncommitted" : "") + (e.me ? " mine" : ""));
         const i = document.createElement("span"); i.className = "idx"; i.textContent = e.i;
-        const t = document.createElement("span"); t.className = "term"; t.textContent = "t" + e.t;
+        const t = document.createElement("span"); t.className = "term " + E.termClass(e.t); t.textContent = "t" + e.t;
         const x = document.createElement("span"); x.textContent = e.x;
         row.append(i, t, x);
         return row;
@@ -230,7 +257,117 @@
     }));
     document.querySelectorAll("[data-op]").forEach((b) => { b.disabled = state.youBusy; });
     $("chaos").checked = state.chaos;
+    $("background").checked = state.background;
     $("moveme").textContent = state.yourSide === 1 ? "Move me back" : "Move me across the split";
+  }
+
+  // ---- plain-language summary ----
+
+  function drawSummary() {
+    const r = E.summary(state);
+    const key = r.tone + r.title + r.text;
+    if (key === lastSummary) return;
+    lastSummary = key;
+    $("summary").className = "summary card " + r.tone;
+    if ($("sumtitle").textContent !== r.title) $("sumtitle").textContent = r.title;
+    $("sumtext").textContent = r.text;
+  }
+
+  // ---- logs side by side ----
+
+  function gridWidth() {
+    const w = $("loggrid").parentElement.clientWidth || 600; // the scroll box, not the table itself
+    return Math.max(5, Math.min(16, Math.floor((w - 96) / 34)));
+  }
+
+  function drawGrid() {
+    const g = E.logGrid(state, gridWidth());
+    const key = JSON.stringify(g);
+    if (key === lastGrid) return;
+    lastGrid = key;
+    const table = $("loggrid");
+    if (!g.indexes.length) {
+      table.replaceChildren(gridCaption);
+      $("gridempty").hidden = false;
+      return;
+    }
+    $("gridempty").hidden = true;
+    const head = document.createElement("tr");
+    const corner = document.createElement("th");
+    corner.scope = "col";
+    corner.textContent = "Entry";
+    head.append(corner);
+    for (const i of g.indexes) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = i;
+      if (i === g.commit) { th.className = "commit"; th.title = "Committed up to here"; }
+      head.append(th);
+    }
+    const thead = document.createElement("thead");
+    thead.append(head);
+    const tbody = document.createElement("tbody");
+    for (const r of g.rows) {
+      const tr = document.createElement("tr");
+      const th = document.createElement("th");
+      th.scope = "row";
+      th.className = "who " + r.role.replace("-", "");
+      th.textContent = "Node " + r.id;
+      const sub = document.createElement("span");
+      sub.textContent = r.role === "down" ? "down" : r.role === "learner" ? "not a voter" : r.role;
+      th.append(sub);
+      tr.append(th);
+      for (const c of r.cells) {
+        const td = document.createElement("td");
+        td.className = "k-" + c.kind + (c.t ? " " + E.termClass(c.t) : "") + (c.i === g.commit ? " at-commit" : "") + (c.mine ? " mine" : "");
+        if (c.t) {
+          td.textContent = c.t;
+          td.title = `Entry ${c.i}, term ${c.t}: ${c.x}` + (c.mine ? " (your request)" : "") +
+            (c.kind === "uncommitted" ? " (not committed yet)" : c.kind === "conflict" ? " (will be replaced)" : "");
+        } else if (c.kind === "snapshot") {
+          td.title = `Entry ${c.i}: folded into the snapshot`;
+        }
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+    table.replaceChildren(gridCaption, thead, tbody);
+  }
+
+  // ---- guided tour (runs real actions on the real cluster) ----
+
+  function tourShow() {
+    const step = E.TOUR[tour.step];
+    tour.base = state ? E.tourBase(state) : null;
+    tour.seen = false;
+    tour.checked = false;
+    $("tourcount").textContent = `Step ${tour.step + 1} of ${E.TOUR.length}`;
+    $("tourtitle").textContent = step.title;
+    $("tourtext").textContent = step.text;
+    $("tourwatch").textContent = step.watch;
+    $("tourdo").hidden = !step.act;
+    $("tourdo").textContent = step.label || "";
+    $("tourdo").className = "btn primary";
+    $("tourback").disabled = tour.step === 0;
+    $("tournext").textContent = tour.step === E.TOUR.length - 1 ? "Start again" : "Next step";
+    $("tournext").className = "btn";
+    $("tourseen").textContent = "";
+    $("tourdots").replaceChildren(...E.TOUR.map((t, i) => {
+      const d = document.createElement("li");
+      d.className = i < tour.step ? "done" : i === tour.step ? "now" : "";
+      return d;
+    }));
+  }
+
+  function tourTick() {
+    if (!state || tour.seen || !tour.base) return;
+    const step = E.TOUR[tour.step];
+    if (E.tourDone(step.id, tour.base, state, { checked: tour.checked })) {
+      tour.seen = true;
+      $("tourseen").textContent = "You saw it happen.";
+      $("tourdo").className = "btn";
+      $("tournext").className = "btn primary";
+    }
   }
 
   function render(full) {
@@ -238,8 +375,11 @@
     const now = performance.now();
     if (full || now - lastCards > 200) {
       lastCards = now;
+      drawSummary();
+      drawGrid();
       drawCards();
       drawText();
+      tourTick();
     }
   }
 
@@ -266,6 +406,9 @@
     for (const c of cards.values()) c.card.remove();
     cards.clear();
     lastEventCount = -1;
+    lastSummary = lastGrid = "";
+    tour.step = 0;
+    tourShow();
     $("verdict").textContent = "";
     $("verdict").className = "verdict";
     setStatus("");
@@ -282,7 +425,9 @@
   $("speed").addEventListener("change", (e) => { speed = parseFloat(e.target.value); });
   $("animate").addEventListener("change", (e) => { animate = e.target.checked; });
   $("reset").addEventListener("click", reset);
-  $("isolate").addEventListener("click", () => act({ do: "isolate-leader" }));
+  $("killleader").addEventListener("click", () => act({ do: "kill-leader" }));
+  $("split").addEventListener("click", () => act({ do: "split-leader" }));
+  $("restartall").addEventListener("click", () => act({ do: "restart-all" }));
   $("heal").addEventListener("click", () => act({ do: "heal" }));
   $("addnode").addEventListener("click", () => act({ do: "add-node" }));
   $("moveme").addEventListener("click", () => act({ do: "move", node: 0 }));
@@ -291,16 +436,18 @@
     act({ do: "drop", rate: parseInt(e.target.value, 10) / 100 });
   });
   $("chaos").addEventListener("change", (e) => act({ do: "chaos", on: e.target.checked }));
+  $("background").addEventListener("change", (e) => act({ do: "background", on: e.target.checked }));
   document.querySelectorAll("[data-op]").forEach((b) => b.addEventListener("click", () => {
     act({ do: b.dataset.op, key: $("key").value.trim(), value: $("value").value, old: $("old").value });
   }));
-  $("check").addEventListener("click", () => {
+  function runCheck() {
     $("verdict").textContent = "Checking…";
     $("verdict").className = "verdict";
     setTimeout(() => {
       try {
         const c = call("check");
         const ok = c.ok;
+        if (ok) tour.checked = true;
         $("verdict").className = "verdict " + (ok ? "ok" : "bad");
         $("verdict").textContent = ok
           ? `Linearizable: ${c.kvOps} key-value and ${c.lockOps} lock operations (${c.pending} still waiting count as maybe), checked in ${c.ms} ms.`
@@ -309,6 +456,25 @@
         $("verdict").textContent = e.message;
       }
     }, 30);
+  }
+  $("check").addEventListener("click", runCheck);
+
+  $("tourdo").addEventListener("click", () => {
+    const step = E.TOUR[tour.step];
+    if (step.act === "check") runCheck();
+    else if (step.act) act(step.act);
+  });
+  $("tournext").addEventListener("click", () => {
+    tour.step = (tour.step + 1) % E.TOUR.length;
+    tourShow();
+    tourTick();
+    $("tourtitle").focus();
+  });
+  $("tourback").addEventListener("click", () => {
+    tour.step = Math.max(0, tour.step - 1);
+    tourShow();
+    tourTick();
+    $("tourtitle").focus();
   });
 
   // ---- start ----
