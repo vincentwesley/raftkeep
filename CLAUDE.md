@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## Progress notes (every session)
+
+Before a session ends, update `docs/next-session.md` (its `## Status` block: Status, Updated, This session, Next step, Waiting on Vin). Keep Vin's project sheet current too: at the end of every session, before reporting, update this project's row in its source tab of "Vin's Projects" (Focus Projects, Autopilot Projects or IRL & Robotics) with status, next step, open PRs and progress toward Done when. Never edit the Now or Shipped & Upkeep tabs.
+
 ## Safety and quality (every session)
 
 Vin's first priority is that this project never gets him into security or legal trouble. Quality comes next. Take the time and add the free tools you need; ask before anything that costs money.
