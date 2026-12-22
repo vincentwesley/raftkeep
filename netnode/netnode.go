@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -120,7 +121,7 @@ func Start(opts Options) (*Node, error) {
 	mux.HandleFunc("GET /v1/status", n.handleStatus)
 	mux.HandleFunc("GET /v1/watch", n.handleWatch)
 	mux.HandleFunc("POST /v1/members", n.handleMembers)
-	n.httpSrv = &http.Server{Handler: guard(mux), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	n.httpSrv = &http.Server{Handler: guard(mux, n.knownHost), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	go n.loop()
 	go func() {
 		if err := n.httpSrv.Serve(n.ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -128,6 +129,18 @@ func Start(opts Options) (*Node, error) {
 		}
 	}()
 	return n, nil
+}
+
+// knownHost reports whether host (lower case, no port) is the host part of a current member's address.
+func (n *Node) knownHost(host string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, addr := range n.peers {
+		if h, _, err := net.SplitHostPort(addr); err == nil && strings.EqualFold(strings.TrimSuffix(h, "."), host) {
+			return true
+		}
+	}
+	return false
 }
 
 // Addr is the address the node listens on.

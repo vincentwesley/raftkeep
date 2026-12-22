@@ -3,10 +3,10 @@
 ## Status
 
 - Status: In review
-- Updated: 2026-12-14
-- This session: demo upgrade (draft PR #2, stacked on PR #1): guided tour of eight steps run on the live cluster, plain-language status line, logs side by side (terms, commit point, your entries, snapshots, entries about to be replaced), election-timer rings, crown on the leader, Crash the leader / Split the network / Restart crashed nodes buttons, and a Background clients switch for a quiet log. Tests: Go (timer in raft.Status, new demo actions, background switch), `node --test web/explain.test.js`, and the WebAssembly smoke test now walks the whole tour on 3 and 5 nodes.
-- Next step: Vin merges PR #1, then PR #2, then does the Cloudflare Pages and v0.1.0 steps below.
-- Waiting on Vin: merge PR #1, then PR #2; connect the repo to Cloudflare Pages (or upload `dist/web`); push a `v0.1.0` tag to publish the release; look at the demo once in a real browser.
+- Updated: 2026-12-21
+- This session (21 Dec, manager): added `.devpulse.json` so the DevPulse hub shows a one-line description for this project (the repo has no GitHub description). Earlier (main account, security review follow-up): nodes now refuse a request whose Host header is not an IP address, `localhost` or a cluster member's host name, with 421 (DNS rebinding defence). Draft PR from `review/2026-12-18-host-check` into #4's branch. Earlier session: first real-browser check of the demo (headless Chromium + axe, 375px and 1280px): it loads, elects a leader, re-elects after Crash the leader, survives Split / Heal and takes a Put, with no console errors and no sideways scroll. axe found one problem: uncommitted log entries (opacity .55) fell to 2.9:1 contrast; now opacity .8 plus italic (every term colour 4.5:1 or more). Draft PR from `claude/project-thread-f0gl0y` into PR #3's branch.
+- Next step: Vin merges top of the stack down: the Host-check PR → #4 → #3 → #2 → #1, then does the Cloudflare Pages and v0.1.0 steps below.
+- Waiting on Vin: merge the Host-check PR → #4 → #3 → #2 → #1 (each lands in a branch that is still open); connect the repo to Cloudflare Pages (or upload `dist/web`); push a `v0.1.0` tag to publish the release.
 
 ## Before anything
 

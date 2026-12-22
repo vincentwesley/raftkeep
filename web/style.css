@@ -115,7 +115,7 @@ output { font-family: var(--mono); color: var(--text); }
 .loglist li { display: flex; gap: 8px; padding: 1px 0; }
 .loglist .idx { color: var(--muted); min-width: 4ch; text-align: right; }
 .loglist .term { color: var(--lavender); min-width: 3ch; }
-.loglist li.uncommitted { opacity: .55; }
+.loglist li.uncommitted { opacity: .8; font-style: italic; } /* .8 keeps every term colour at 4.5:1 or more; italic keeps it easy to tell apart */
 .kvlist li { overflow-wrap: anywhere; }
 .nodecard .row { margin-bottom: 0; }
 .sub { font-size: .8rem; color: var(--muted); margin: 6px 0 2px; text-transform: uppercase; letter-spacing: .06em; }
