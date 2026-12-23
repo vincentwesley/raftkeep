@@ -133,6 +133,9 @@ const (
 	MsgApp
 	MsgAppResp
 	MsgSnap
+	// MsgTimeoutNow asks a follower to start an election at once: the leader
+	// sends it to hand leadership over (see Node.TransferLeadership).
+	MsgTimeoutNow
 )
 
 func (t MsgType) String() string {
@@ -151,6 +154,8 @@ func (t MsgType) String() string {
 		return "AppendResp"
 	case MsgSnap:
 		return "Snapshot"
+	case MsgTimeoutNow:
+		return "TimeoutNow"
 	}
 	return fmt.Sprintf("MsgType(%d)", uint8(t))
 }
@@ -165,6 +170,10 @@ type Message struct {
 	// Vote requests: the candidate's last log position.
 	LastIndex uint64
 	LastTerm  uint64
+	// Transfer marks a vote request from a candidate the leader asked to take
+	// over (MsgTimeoutNow): voters grant it even though they heard from that
+	// leader recently. The log check still applies.
+	Transfer bool
 
 	// Append requests.
 	PrevIndex uint64
@@ -224,4 +233,6 @@ var (
 	ErrCompacted       = errors.New("raft: requested index is compacted")
 	ErrSnapshotTooOld  = errors.New("raft: snapshot is older than the current one")
 	ErrInvalidSnapshot = errors.New("raft: snapshot index is not applied yet")
+	ErrTransferring    = errors.New("raft: leadership transfer in progress")
+	ErrTransferTarget  = errors.New("raft: transfer target is not a voter")
 )

@@ -173,12 +173,30 @@ func (s *Server) Submit(req kv.Request, reply Reply) {
 		return
 	}
 	idx, term, err := s.node.Propose(data)
+	if errors.Is(err, raft.ErrTransferring) {
+		// Leadership is being handed over: ask the client to try again
+		// shortly (it will find the new leader).
+		reply(kv.Result{}, ErrRetry)
+		return
+	}
 	if err != nil {
 		reply(kv.Result{}, NotLeaderError{Leader: s.node.Leader()})
 		return
 	}
 	s.pending[idx] = pending{term: term, reply: reply}
 	s.process()
+}
+
+// TransferLeadership asks this node, if it leads, to hand leadership to voter
+// to (see raft.Node.TransferLeadership). The new leader is known once it has
+// been elected; the call itself returns at once.
+func (s *Server) TransferLeadership(to raft.NodeID) error {
+	err := s.node.TransferLeadership(to)
+	if errors.Is(err, raft.ErrNotLeader) {
+		err = NotLeaderError{Leader: s.node.Leader()}
+	}
+	s.process()
+	return err
 }
 
 // ProposeConfChange starts a membership change; reply gets an empty result

@@ -44,11 +44,13 @@ Talk to it (default endpoints 127.0.0.1:7001,127.0.0.1:7002,127.0.0.1:7003, or -
   raftkeep lock NAME SESSION    raftkeep unlock NAME SESSION TOKEN
   raftkeep put-fenced KEY VALUE LOCK TOKEN
   raftkeep status               raftkeep members add ID HOST:PORT | members remove ID
+  raftkeep transfer ID          hand leadership to node ID (for maintenance on the leader)
 
 Check it:
   raftkeep check [-report FILE]          run the fixed-seed fault-injection suites CI runs
-  raftkeep check -from S -count N [-nodes 3] [-membership]
-  raftkeep sim -seed S [-nodes N] [-membership]   narrate one simulated run (CI seeds use their suite's settings)
+  raftkeep check -from S -count N [-nodes 3] [-membership] [-transfers] [-duplicate]
+  raftkeep sim -seed S [-nodes N] [-membership] [-transfers] [-duplicate]
+                                         narrate one simulated run (CI seeds use their suite's settings)
 
   raftkeep version
 `
@@ -79,6 +81,8 @@ func main() {
 		err = runWatch(args)
 	case "members":
 		err = runMembers(args)
+	case "transfer":
+		err = runTransfer(args)
 	default:
 		err = runClient(cmd, args)
 	}
@@ -112,12 +116,15 @@ func runCheck(args []string) error {
 	count := fs.Int("count", 100, "number of seeds in a custom run")
 	nodes := fs.Int("nodes", 3, "nodes in a custom run")
 	membership := fs.Bool("membership", false, "add membership changes to a custom run")
+	transfers := fs.Bool("transfers", false, "add leadership transfers to a custom run")
+	duplicate := fs.Bool("duplicate", false, "let the network deliver some messages twice in a custom run")
 	parseArgs(fs, args)
 	suites := sim.CISuites
 	if *from != 0 {
-		n, m := *nodes, *membership
-		suites = []sim.Suite{{Name: fmt.Sprintf("custom, %d nodes, membership=%v", n, m), FirstSeed: *from, Count: *count,
-			Configure: func(c *sim.Config) { c.Nodes, c.Membership = n, m }}}
+		n, m, t, d := *nodes, *membership, *transfers, *duplicate
+		suites = []sim.Suite{{Name: fmt.Sprintf("custom, %d nodes, membership=%v, transfers=%v, duplicate=%v", n, m, t, d),
+			FirstSeed: *from, Count: *count,
+			Configure: func(c *sim.Config) { c.Nodes, c.Membership, c.Transfers, c.Duplicate = n, m, t, d }}}
 	}
 	start := time.Now()
 	var reps []sim.SuiteReport
@@ -155,6 +162,8 @@ func runSim(args []string) error {
 	seed := fs.Int64("seed", 1, "seed")
 	nodes := fs.Int("nodes", 0, "initial nodes (default: as in the CI suite that owns the seed, else 3)")
 	membership := fs.Bool("membership", false, "random membership changes (default: as in the CI suite that owns the seed)")
+	transfers := fs.Bool("transfers", false, "random leadership transfers (default: as in the CI suite that owns the seed)")
+	duplicate := fs.Bool("duplicate", false, "duplicated messages (default: as in the CI suite that owns the seed)")
 	parseArgs(fs, args)
 	cfg := sim.DefaultConfig(*seed)
 	for _, su := range sim.CISuites {
@@ -167,6 +176,12 @@ func runSim(args []string) error {
 	}
 	if *membership {
 		cfg.Membership = true
+	}
+	if *transfers {
+		cfg.Transfers = true
+	}
+	if *duplicate {
+		cfg.Duplicate = true
 	}
 	cfg.Track = true
 	r, lines := sim.RunNarrated(cfg)
@@ -501,4 +516,38 @@ func runMembers(args []string) error {
 		last = out.Error
 	}
 	return fmt.Errorf("membership change failed: %s", last)
+}
+
+func runTransfer(args []string) error {
+	fs := flag.NewFlagSet("transfer", flag.ExitOnError)
+	eps := endpointsFlag(fs)
+	parseArgs(fs, args)
+	a := fs.Args()
+	if len(a) != 1 {
+		return errors.New("usage: raftkeep transfer ID")
+	}
+	id, err := strconv.ParseUint(a[0], 10, 64)
+	if err != nil || id == 0 {
+		return fmt.Errorf("bad node ID %q", a[0])
+	}
+	b, _ := json.Marshal(netnode.TransferRequest{To: raft.NodeID(id)})
+	hc := &http.Client{Timeout: 15 * time.Second}
+	// Only the leader can hand over; try each endpoint.
+	var last string
+	for _, ep := range splitEndpoints(*eps) {
+		resp, err := hc.Post("http://"+ep+"/v1/leader", "application/json", strings.NewReader(string(b)))
+		if err != nil {
+			last = err.Error()
+			continue
+		}
+		var out netnode.DoResponse
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out)
+		resp.Body.Close()
+		if out.Error == "" && resp.StatusCode == http.StatusOK {
+			fmt.Printf("node %d is the leader now\n", id)
+			return nil
+		}
+		last = out.Error
+	}
+	return fmt.Errorf("leadership transfer failed: %s", last)
 }
