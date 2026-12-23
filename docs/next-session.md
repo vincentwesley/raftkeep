@@ -3,10 +3,10 @@
 ## Status
 
 - Status: In review
-- Updated: 2026-12-21
-- This session (21 Dec, manager): added `.devpulse.json` so the DevPulse hub shows a one-line description for this project (the repo has no GitHub description). Earlier (main account, security review follow-up): nodes now refuse a request whose Host header is not an IP address, `localhost` or a cluster member's host name, with 421 (DNS rebinding defence). Draft PR from `review/2026-12-18-host-check` into #4's branch. Earlier session: first real-browser check of the demo (headless Chromium + axe, 375px and 1280px): it loads, elects a leader, re-elects after Crash the leader, survives Split / Heal and takes a Put, with no console errors and no sideways scroll. axe found one problem: uncommitted log entries (opacity .55) fell to 2.9:1 contrast; now opacity .8 plus italic (every term colour 4.5:1 or more). Draft PR from `claude/project-thread-f0gl0y` into PR #3's branch.
-- Next step: Vin merges top of the stack down: the Host-check PR → #4 → #3 → #2 → #1, then does the Cloudflare Pages and v0.1.0 steps below.
-- Waiting on Vin: merge the Host-check PR → #4 → #3 → #2 → #1 (each lands in a branch that is still open); connect the repo to Cloudflare Pages (or upload `dist/web`); push a `v0.1.0` tag to publish the release.
+- Updated: 2026-12-22
+- This session (22 Dec, manager bug hunt with finecomb over raft/, kv/, server/, netnode/, filestore/ and the wasm bridge): one real bug. When the leader is asked to remove itself, it steps down in the same step that commits the change, and the server failed its pending requests with "leadership changed before the request committed; retry" before applying what had just committed. So `raftkeep members remove <leader>` answered 409 although the node was removed (a retry then fails, because it is gone), and client writes committed in the same batch were reported as retry too. Fixed in `server.process` (apply committed entries first, then fail what is still pending); new `server/server_test.go` fails on main and passes now. Full `raftkeep check`: 1,500 runs, 3,000 histories, 355,233 operations, 0 failed. Draft PR from `review/2026-12-22-leader-removal-reply` into main.
+- Next step: Vin merges that draft, then does the Cloudflare Pages and v0.1.0 steps below.
+- Waiting on Vin: merge the 22 Dec draft; connect the repo to Cloudflare Pages (or upload `dist/web`); push a `v0.1.0` tag to publish the release.
 
 ## Before anything
 

@@ -447,8 +447,12 @@ func (d *Demo) request(a Action) (string, error) {
 			text = "not found"
 		case a.Do == "get":
 			text = fmt.Sprintf("%q (revision %d)", res.Value, res.Rev)
+		case a.Do == "cas" && !res.OK && !res.Found:
+			text = "not swapped: the key does not exist"
 		case a.Do == "cas" && !res.OK:
 			text = "not swapped: the value was not " + fmt.Sprintf("%q", a.Old)
+		case a.Do == "delete" && !res.OK:
+			text = "not found, nothing deleted"
 		default:
 			text = fmt.Sprintf("done at revision %d", res.Rev)
 		}
