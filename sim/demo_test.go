@@ -243,3 +243,34 @@ func TestDemoBackgroundSwitch(t *testing.T) {
 		t.Fatalf("check failed: %+v", c)
 	}
 }
+
+// TestDemoAnswersSayWhatHappened: a delete or swap on a key that isn't there says so, instead of
+// "done at revision 0" or blaming the expected value.
+func TestDemoAnswersSayWhatHappened(t *testing.T) {
+	d := NewDemo(7, 3)
+	d.Step(3000)
+	ask := func(a Action) string {
+		t.Helper()
+		if _, err := d.Act(a); err != nil {
+			t.Fatalf("%+v: %v", a, err)
+		}
+		for i := 0; i < 200 && d.State().YouBusy; i++ {
+			d.Step(50)
+		}
+		r := d.State().Results
+		return r[len(r)-1].Result
+	}
+	if got := ask(Action{Do: "delete", Key: "nothing-here"}); got != "not found, nothing deleted" {
+		t.Fatalf("delete of a missing key: %q", got)
+	}
+	if got := ask(Action{Do: "cas", Key: "nothing-here", Old: "", Value: "x"}); got != "not swapped: the key does not exist" {
+		t.Fatalf("swap of a missing key: %q", got)
+	}
+	ask(Action{Do: "put", Key: "k", Value: "a"})
+	if got := ask(Action{Do: "cas", Key: "k", Old: "b", Value: "c"}); got != `not swapped: the value was not "b"` {
+		t.Fatalf("swap with the wrong old value: %q", got)
+	}
+	if got := ask(Action{Do: "delete", Key: "k"}); !strings.HasPrefix(got, "done at revision ") || got == "done at revision 0" {
+		t.Fatalf("delete of a present key: %q", got)
+	}
+}
