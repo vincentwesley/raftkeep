@@ -2,25 +2,26 @@
 
 A small replicated key-value store and lock service, in the spirit of etcd, built from scratch on the Raft consensus algorithm. Three or more nodes keep the same data; any minority can crash or be cut off and the rest keep working, and no client ever sees an answer that could not have happened in one consistent order.
 
-- **Raft from the paper:** leader election with pre-vote and check quorum, log replication, snapshots, single-server membership changes.
+- **Raft from the paper:** leader election with pre-vote and check quorum, log replication, snapshots, single-server membership changes, and leadership transfer (`raftkeep transfer ID`).
 - **Key-value store:** get, put, delete, compare-and-swap, prefix ranges, revisions, exactly-once retries.
 - **Locks with leases and fencing tokens**, session-bound keys, and **watches** that never skip or repeat an event.
-- **Fault-injection harness:** a deterministic in-process network that crashes nodes, splits the network and loses messages, with every history checked for linearizability by [Porcupine](https://github.com/anishathalye/porcupine).
+- **Fault-injection harness:** a deterministic in-process network that crashes nodes, splits the network, loses and duplicates messages and hands leadership around, with every history checked for linearizability by [Porcupine](https://github.com/anishathalye/porcupine).
 - **Browser demo:** the same code compiled to WebAssembly. An eight-step guided tour for newcomers, a live picture of elections (with each node's election timer), the nodes' logs side by side, and buttons to crash nodes, split the network, send requests and check the result yourself.
 
 Developed and owned by Vin, Vin's Atelier.
 
 ## The check CI runs
 
-Every push runs 1,500 simulated clusters with fixed seeds (so every run checks the same histories) and publishes the table on the workflow summary:
+Every push runs 1,800 simulated clusters with fixed seeds (so every run checks the same histories) and publishes the table on the workflow summary:
 
 | Suite | Seeds | Histories checked |
 |---|---|---|
 | 3 nodes, crashes, partitions, message loss | 1 to 1000 | 2,000 |
 | 5 nodes, crashes, partitions, message loss | 10001 to 10200 | 400 |
 | 3 to 5 nodes, plus membership changes | 20001 to 20300 | 600 |
+| 3 to 5 nodes, membership changes, leadership transfers, duplicated messages | 30001 to 30300 | 600 |
 
-Each run checks a key-value history and a lock history with Porcupine (about 355,000 operations in all), plus election safety, state machine safety, watch order, replica convergence and liveness after healing. It takes well under a minute. Several deliberately planted bugs (stale local reads, votes without the log check, ignored fencing tokens, no deduplication) are each caught; see [docs/guarantees.md](docs/guarantees.md).
+Each run checks a key-value history and a lock history with Porcupine (about 427,000 operations in all), plus election safety, state machine safety, watch order, replica convergence and liveness after healing. It takes well under a minute. Several deliberately planted bugs (stale local reads, votes without the log check, ignored fencing tokens, no deduplication, transfer votes without the log check) are each caught; see [docs/guarantees.md](docs/guarantees.md).
 
 ## Try it
 

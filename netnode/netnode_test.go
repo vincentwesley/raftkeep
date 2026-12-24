@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,4 +111,34 @@ func findLeader(t *testing.T, nodes map[raft.NodeID]*Node) raft.NodeID {
 	}
 	t.Fatal("no leader")
 	return 0
+}
+
+func TestTransferLeadershipOverHTTP(t *testing.T) {
+	nodes, peers := startCluster(t, t.TempDir(), 1, 2, 3)
+	leader := findLeader(t, nodes)
+	to := raft.NodeID(1)
+	for to == leader {
+		to++
+	}
+	body := fmt.Sprintf(`{"to":%d}`, to)
+	resp, err := http.Post("http://"+peers[leader]+"/v1/leader", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("transfer: HTTP %d", resp.StatusCode)
+	}
+	if got := findLeader(t, nodes); got != to {
+		t.Fatalf("leader %d after transfer, want %d", got, to)
+	}
+	// A follower refuses: only the leader can hand over.
+	resp, err = http.Post("http://"+peers[leader]+"/v1/leader", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("transfer from a follower: HTTP %d, want 409", resp.StatusCode)
+	}
 }
