@@ -358,3 +358,142 @@ func TestStatusReportsElectionTimer(t *testing.T) {
 		t.Fatalf("leader timer %d/%d, want the check-quorum interval of 10", ls.ElectionElapsed, ls.ElectionTimeout)
 	}
 }
+
+func TestTransferLeadership(t *testing.T) {
+	nw := newNetwork(t, 1, 2, 3)
+	l := nw.elect()
+	if _, _, err := l.Propose([]byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	nw.settle()
+	var to NodeID
+	for _, id := range nw.ids() {
+		if id != l.ID() {
+			to = id
+			break
+		}
+	}
+	oldTerm := l.Term()
+	if err := l.TransferLeadership(to); err != nil {
+		t.Fatal(err)
+	}
+	nw.settle()
+	nl := nw.leader()
+	if nl == nil || nl.ID() != to {
+		t.Fatalf("leader after transfer = %v, want %d", nl, to)
+	}
+	if nl.Term() != oldTerm+1 {
+		t.Fatalf("term %d, want %d", nl.Term(), oldTerm+1)
+	}
+	if _, _, err := nl.Propose([]byte("b")); err != nil {
+		t.Fatal(err)
+	}
+	nw.settle()
+	for _, id := range nw.ids() {
+		if got := normalData(nw.applied[id]); !slices.Equal(got, []string{"a", "b"}) {
+			t.Fatalf("node %d applied %v", id, got)
+		}
+	}
+}
+
+func TestTransferCatchesUpTargetFirst(t *testing.T) {
+	nw := newNetwork(t, 1, 2, 3)
+	l := nw.elect()
+	var lag NodeID
+	for _, id := range nw.ids() {
+		if id != l.ID() {
+			lag = id
+			break
+		}
+	}
+	// The target misses three entries.
+	nw.drop = func(m Message) bool { return m.To == lag }
+	for _, d := range []string{"a", "b", "c"} {
+		if _, _, err := l.Propose([]byte(d)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nw.settle()
+	nw.drop = nil
+	if err := l.TransferLeadership(lag); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := l.Propose([]byte("x")); err != ErrTransferring {
+		t.Fatalf("propose during transfer: %v, want ErrTransferring", err)
+	}
+	nw.settle()
+	if nl := nw.leader(); nl == nil || nl.ID() != lag {
+		t.Fatalf("leader after transfer = %v, want %d", nl, lag)
+	}
+	if got := normalData(nw.applied[lag]); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Fatalf("new leader applied %v", got)
+	}
+}
+
+func TestTransferGivesUpAfterElectionTimeout(t *testing.T) {
+	nw := newNetwork(t, 1, 2, 3)
+	l := nw.elect()
+	var to NodeID
+	for _, id := range nw.ids() {
+		if id != l.ID() {
+			to = id
+			break
+		}
+	}
+	// The target is cut off, so the transfer can not finish.
+	nw.drop = func(m Message) bool { return m.To == to || m.From == to }
+	if err := l.TransferLeadership(to); err != nil {
+		t.Fatal(err)
+	}
+	if l.Status().LeadTransferee != to {
+		t.Fatal("transfer not recorded")
+	}
+	nw.tick(10)
+	if !l.IsLeader() {
+		t.Fatal("leader stepped down")
+	}
+	if l.Status().LeadTransferee != None {
+		t.Fatal("transfer not given up")
+	}
+	if _, _, err := l.Propose([]byte("ok")); err != nil {
+		t.Fatalf("propose after the transfer gave up: %v", err)
+	}
+}
+
+func TestTransferErrors(t *testing.T) {
+	nw := newNetwork(t, 1, 2, 3)
+	l := nw.elect()
+	if err := l.TransferLeadership(9); err != ErrTransferTarget {
+		t.Fatalf("transfer to a non-member: %v", err)
+	}
+	if err := l.TransferLeadership(l.ID()); err != nil {
+		t.Fatalf("transfer to self: %v", err)
+	}
+	for _, id := range nw.ids() {
+		if f := nw.nodes[id]; !f.IsLeader() {
+			if err := f.TransferLeadership(l.ID()); err != ErrNotLeader {
+				t.Fatalf("follower transfer: %v", err)
+			}
+		}
+	}
+}
+
+// A follower that did not hear from the leader in this term ignores a
+// MsgTimeoutNow from someone else.
+func TestTimeoutNowOnlyFromLeader(t *testing.T) {
+	nw := newNetwork(t, 1, 2, 3)
+	l := nw.elect()
+	for _, id := range nw.ids() {
+		if f := nw.nodes[id]; id != l.ID() {
+			other := NodeID(1)
+			for other == id || other == l.ID() {
+				other++
+			}
+			f.Step(Message{Type: MsgTimeoutNow, From: other, To: id, Term: f.Term()})
+			if f.Status().State != Follower {
+				t.Fatalf("node %d campaigned on a TimeoutNow from %d", id, other)
+			}
+			return
+		}
+	}
+}

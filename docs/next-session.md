@@ -3,11 +3,13 @@
 ## Status
 
 - Status: In review
-- Updated: 2026-12-23
-- This session (23 Dec, manager DevPulse session): the live demo has a picture now: `docs/screenshots/demo-1280.png` (taken from https://raftkeep.pages.dev at 1280 px, node 1 leading term 1), shown in the README, and `.devpulse.json` names it as the DevPulse cover plus the live site (the repo has no GitHub Website field). Cloudflare Pages is set up and `v0.1.0` is tagged, so those steps are done.
-- Earlier (22 Dec, manager bug hunt with finecomb over raft/, kv/, server/, netnode/, filestore/ and the wasm bridge): one real bug. When the leader is asked to remove itself, it steps down in the same step that commits the change, and the server failed its pending requests with "leadership changed before the request committed; retry" before applying what had just committed. So `raftkeep members remove <leader>` answered 409 although the node was removed (a retry then fails, because it is gone), and client writes committed in the same batch were reported as retry too. Fixed in `server.process` (apply committed entries first, then fail what is still pending); new `server/server_test.go` fails on main and passes now. Full `raftkeep check`: 1,500 runs, 3,000 histories, 355,233 operations, 0 failed. Draft PR from `review/2026-12-22-leader-removal-reply` into main.
-- Next step: Vin merges this docs draft into the 22 Dec draft's branch, then merges that draft.
-- Waiting on Vin: those two merges.
+- Updated: 2026-12-24
+- This session (23 Dec, builder): leadership transfer (Raft thesis 3.10: `TransferLeadership`, MsgTimeoutNow, `POST /v1/leader`, `raftkeep transfer ID`) and a duplicated-message fault in the simulator; new CI suite seeds 30001-30300 with transfers and duplicates. Full `raftkeep check`: 1,800 runs, 3,600 histories, 426,955 operations, 0 failed. A planted transfer bug failed 8 of 40 seeds. Draft PR stacked on the docs draft (#7). `web/` CI counts still say 1,500 (left to the manager's web/ claim).
+- Earlier (23 Dec, manager DevPulse session): the live demo has a picture now: `docs/screenshots/demo-1280.png` (taken from https://raftkeep.pages.dev at 1280 px, node 1 leading term 1), shown in the README, and `.devpulse.json` names it as the DevPulse cover plus the live site (the repo has no GitHub Website field). Cloudflare Pages is set up and `v0.1.0` is tagged, so those steps are done.
+- Earlier (22 Dec, manager bug hunt with finecomb): fixed the leader-removal reply in `server.process` (apply committed entries first, then fail what is still pending); `server/server_test.go`. Draft PR from `review/2026-12-22-leader-removal-reply` into main (#6).
+- Also (24 Dec, builder): release files are built without a build cache (found by zizmor).
+- Next step: Vin merges top of the stack down: the leadership transfer draft (#8) into #7's branch, #7 into #6's branch, then #6.
+- Waiting on Vin: those three merges.
 
 ## Before anything
 
@@ -24,7 +26,7 @@
 
 ## Current state
 
-- All tests pass with `-race`. The full suites: 1,500 runs, 3,000 histories, about 355,000 operations, 0 failures.
+- All tests pass with `-race`. The full suites: 1,800 runs, 3,600 histories, about 427,000 operations, 0 failures.
 - Planted bugs used to test the harness (all caught): stale local reads, votes without the log check, ignoring fencing tokens, no deduplication. Commit-by-counting old terms is caught by a unit test only.
 - The demo page was tested in a headless DOM (jsdom, driving the real WebAssembly cluster through the whole tour) and the WebAssembly module in Node; it has not been looked at in a real browser yet, so layout and colours are unchecked by eye.
 - Page logic that reads the cluster state lives in `web/explain.js` (pure, tested). `app.js` only draws and forwards clicks. The background-clients switch parks each workload client's next step (`Sim.bgPaused` / `parked`); the CI suites never set it, and the check table is unchanged (1,500 runs, 355,222 operations).
