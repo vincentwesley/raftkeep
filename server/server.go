@@ -250,18 +250,6 @@ func (s *Server) process() {
 	rd := s.node.Ready()
 	s.out = append(s.out, rd.Messages...)
 
-	// Requests proposed in an earlier term may never commit: let clients retry.
-	if t, lead := s.node.Term(), s.node.IsLeader(); t != s.lastTerm || (s.wasLeader && !lead) {
-		s.failPending(ErrRetry)
-		s.lastTerm = t
-	}
-	if lead := s.node.IsLeader(); lead && !s.wasLeader {
-		s.becameLeader()
-	} else if !lead && s.wasLeader {
-		s.deadlines, s.expiring = map[uint64]int64{}, map[uint64]bool{}
-	}
-	s.wasLeader = s.node.IsLeader()
-
 	if rd.Snapshot != nil {
 		if err := s.store.Restore(rd.Snapshot.Data); err != nil {
 			panic(fmt.Sprintf("server %d: restore snapshot: %v", s.opts.ID, err))
@@ -277,9 +265,25 @@ func (s *Server) process() {
 			}
 		}
 	}
+	// Apply what committed before failing what is still pending: a leader that
+	// steps down in the same step that commits entries (it removed itself, or a
+	// newer term arrived with the reply that committed them) must still answer
+	// those requests with their real results.
 	for _, e := range rd.Committed {
 		s.apply(e)
 	}
+
+	// Requests proposed in an earlier term may never commit: let clients retry.
+	if t, lead := s.node.Term(), s.node.IsLeader(); t != s.lastTerm || (s.wasLeader && !lead) {
+		s.failPending(ErrRetry)
+		s.lastTerm = t
+	}
+	if lead := s.node.IsLeader(); lead && !s.wasLeader {
+		s.becameLeader()
+	} else if !lead && s.wasLeader {
+		s.deadlines, s.expiring = map[uint64]int64{}, map[uint64]bool{}
+	}
+	s.wasLeader = s.node.IsLeader()
 	if applied := s.store.Applied(); applied-s.lastSnapIndex >= s.snapshotEvery {
 		if err := s.node.Compact(applied, s.store.Snapshot()); err == nil {
 			s.lastSnapIndex = applied
