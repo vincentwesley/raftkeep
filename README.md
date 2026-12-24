@@ -2,6 +2,10 @@
 
 A small replicated key-value store and lock service, in the spirit of etcd, built from scratch on the Raft consensus algorithm. Three or more nodes keep the same data; any minority can crash or be cut off and the rest keep working, and no client ever sees an answer that could not have happened in one consistent order.
 
+**Live:** https://raftkeep.pages.dev · **Stage:** finished; only real bugs get fixed
+
+![The browser demo: node 1 leads term 1 while the guided tour's first step, Watch the first election, has just passed](docs/screenshots/demo-1280.png)
+
 - **Raft from the paper:** leader election with pre-vote and check quorum, log replication, snapshots, single-server membership changes, and leadership transfer (`raftkeep transfer ID`).
 - **Key-value store:** get, put, delete, compare-and-swap, prefix ranges, revisions, exactly-once retries.
 - **Locks with leases and fencing tokens**, session-bound keys, and **watches** that never skip or repeat an event.
@@ -44,9 +48,7 @@ Run nodes as separate processes with `raftkeep serve -id 1 -peers 1=127.0.0.1:70
 
 ### The browser demo
 
-Live at https://raftkeep.pages.dev.
-
-![The browser demo: node 1 leads term 1 while the guided tour's first step, Watch the first election, has just passed](docs/screenshots/demo-1280.png)
+The same code, compiled to WebAssembly: https://raftkeep.pages.dev.
 
 ```sh
 sh scripts/build-web.sh                     # writes dist/web
