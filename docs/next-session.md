@@ -3,10 +3,11 @@
 ## Status
 
 - Status: In review
-- Updated: 2026-12-23
+- Updated: 2026-12-24
 - This session (23 Dec, builder): leadership transfer (Raft thesis 3.10: `TransferLeadership`, MsgTimeoutNow, `POST /v1/leader`, `raftkeep transfer ID`) and a duplicated-message fault in the simulator; new CI suite seeds 30001-30300 with transfers and duplicates. Full `raftkeep check`: 1,800 runs, 3,600 histories, 426,955 operations, 0 failed. A planted transfer bug failed 8 of 40 seeds. Draft PR stacked on the docs draft (#7). `web/` CI counts still say 1,500 (left to the manager's web/ claim).
 - Earlier (23 Dec, manager DevPulse session): the live demo has a picture now: `docs/screenshots/demo-1280.png` (taken from https://raftkeep.pages.dev at 1280 px, node 1 leading term 1), shown in the README, and `.devpulse.json` names it as the DevPulse cover plus the live site (the repo has no GitHub Website field). Cloudflare Pages is set up and `v0.1.0` is tagged, so those steps are done.
 - Earlier (22 Dec, manager bug hunt with finecomb): fixed the leader-removal reply in `server.process` (apply committed entries first, then fail what is still pending); `server/server_test.go`. Draft PR from `review/2026-12-22-leader-removal-reply` into main (#6).
+- Also (24 Dec, builder): release files are built without a build cache (found by zizmor).
 - Next step: Vin merges top of the stack down: the leadership transfer draft (#8) into #7's branch, #7 into #6's branch, then #6.
 - Waiting on Vin: those three merges.
 
