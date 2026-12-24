@@ -3,10 +3,11 @@
 ## Status
 
 - Status: In review
-- Updated: 2026-12-22
-- This session (22 Dec, manager bug hunt with finecomb over raft/, kv/, server/, netnode/, filestore/ and the wasm bridge): one real bug. When the leader is asked to remove itself, it steps down in the same step that commits the change, and the server failed its pending requests with "leadership changed before the request committed; retry" before applying what had just committed. So `raftkeep members remove <leader>` answered 409 although the node was removed (a retry then fails, because it is gone), and client writes committed in the same batch were reported as retry too. Fixed in `server.process` (apply committed entries first, then fail what is still pending); new `server/server_test.go` fails on main and passes now. Full `raftkeep check`: 1,500 runs, 3,000 histories, 355,233 operations, 0 failed. Draft PR from `review/2026-12-22-leader-removal-reply` into main.
-- Next step: Vin merges that draft, then does the Cloudflare Pages and v0.1.0 steps below.
-- Waiting on Vin: merge the 22 Dec draft; connect the repo to Cloudflare Pages (or upload `dist/web`); push a `v0.1.0` tag to publish the release.
+- Updated: 2026-12-23
+- This session (23 Dec, manager DevPulse session): the live demo has a picture now: `docs/screenshots/demo-1280.png` (taken from https://raftkeep.pages.dev at 1280 px, node 1 leading term 1), shown in the README, and `.devpulse.json` names it as the DevPulse cover plus the live site (the repo has no GitHub Website field). Cloudflare Pages is set up and `v0.1.0` is tagged, so those steps are done.
+- Earlier (22 Dec, manager bug hunt with finecomb over raft/, kv/, server/, netnode/, filestore/ and the wasm bridge): one real bug. When the leader is asked to remove itself, it steps down in the same step that commits the change, and the server failed its pending requests with "leadership changed before the request committed; retry" before applying what had just committed. So `raftkeep members remove <leader>` answered 409 although the node was removed (a retry then fails, because it is gone), and client writes committed in the same batch were reported as retry too. Fixed in `server.process` (apply committed entries first, then fail what is still pending); new `server/server_test.go` fails on main and passes now. Full `raftkeep check`: 1,500 runs, 3,000 histories, 355,233 operations, 0 failed. Draft PR from `review/2026-12-22-leader-removal-reply` into main.
+- Next step: Vin merges this docs draft into the 22 Dec draft's branch, then merges that draft.
+- Waiting on Vin: those two merges.
 
 ## Before anything
 
