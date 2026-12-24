@@ -20,6 +20,10 @@ func (s *Sim) nemesis() {
 }
 
 func (s *Sim) injectFault() {
+	if s.cfg.Transfers && s.rng.Intn(4) == 0 {
+		s.transferLeader()
+		return
+	}
 	var up, down []raft.NodeID
 	for _, id := range s.nodeIDs {
 		if s.nodes[id].up {
@@ -104,6 +108,28 @@ func (s *Sim) heal() {
 		s.narrate("network healed")
 	}
 	s.group = nil
+}
+
+// transferLeader asks the leader to hand leadership to another voter.
+func (s *Sim) transferLeader() {
+	l := s.leader()
+	if l == nil {
+		return
+	}
+	var others []raft.NodeID
+	for _, id := range l.srv.Node().Status().Config.Voters {
+		if id != l.id {
+			others = append(others, id)
+		}
+	}
+	if len(others) == 0 {
+		return
+	}
+	to := others[s.rng.Intn(len(others))]
+	s.stats.Transfers++
+	s.narrate("asking leader %d to hand leadership to node %d", l.id, to)
+	_ = l.srv.TransferLeadership(to)
+	s.flush(l)
 }
 
 // changeMembership adds a fresh node or removes a voter, keeping 3 to 5 voters.

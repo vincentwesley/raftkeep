@@ -3,10 +3,14 @@
 ## Status
 
 - Status: In review
-- Updated: 2026-12-21
-- This session (21 Dec, manager): added `.devpulse.json` so the DevPulse hub shows a one-line description for this project (the repo has no GitHub description). Earlier (main account, security review follow-up): nodes now refuse a request whose Host header is not an IP address, `localhost` or a cluster member's host name, with 421 (DNS rebinding defence). Draft PR from `review/2026-12-18-host-check` into #4's branch. Earlier session: first real-browser check of the demo (headless Chromium + axe, 375px and 1280px): it loads, elects a leader, re-elects after Crash the leader, survives Split / Heal and takes a Put, with no console errors and no sideways scroll. axe found one problem: uncommitted log entries (opacity .55) fell to 2.9:1 contrast; now opacity .8 plus italic (every term colour 4.5:1 or more). Draft PR from `claude/project-thread-f0gl0y` into PR #3's branch.
-- Next step: Vin merges top of the stack down: the Host-check PR → #4 → #3 → #2 → #1, then does the Cloudflare Pages and v0.1.0 steps below.
-- Waiting on Vin: merge the Host-check PR → #4 → #3 → #2 → #1 (each lands in a branch that is still open); connect the repo to Cloudflare Pages (or upload `dist/web`); push a `v0.1.0` tag to publish the release.
+- Updated: 2026-12-25
+- This session (24 Dec, builder): the three open drafts (#6 leader removal reply, #7 cover and live link, #8 leadership transfer) are now one draft, so Vin merges once. Also (25 Dec): the README opens with the live link, the stage and a picture; the demo site asks browsers to always use HTTPS. Dependabot now follows house's preset (monthly, one group, a week's wait after a release).
+- Earlier (23 Dec, builder): leadership transfer (Raft thesis 3.10: `TransferLeadership`, MsgTimeoutNow, `POST /v1/leader`, `raftkeep transfer ID`) and a duplicated-message fault in the simulator; new CI suite seeds 30001-30300 with transfers and duplicates. Full `raftkeep check`: 1,800 runs, 3,600 histories, 426,955 operations, 0 failed. A planted transfer bug failed 8 of 40 seeds. Draft PR stacked on the docs draft (#7). `web/` CI counts still say 1,500 (left to the manager's web/ claim).
+- Earlier (23 Dec, manager DevPulse session): the live demo has a picture now: `docs/screenshots/demo-1280.png` (taken from https://raftkeep.pages.dev at 1280 px, node 1 leading term 1), shown in the README, and `.devpulse.json` names it as the DevPulse cover plus the live site (the repo has no GitHub Website field). Cloudflare Pages is set up and `v0.1.0` is tagged, so those steps are done.
+- Earlier (22 Dec, manager bug hunt with finecomb): fixed the leader-removal reply in `server.process` (apply committed entries first, then fail what is still pending); `server/server_test.go`. Draft PR from `review/2026-12-22-leader-removal-reply` into main (#6).
+- Also (24 Dec, builder): release files are built without a build cache (found by zizmor).
+- Next step: Vin merges top of the stack down: the leadership transfer draft (#8) into #7's branch, #7 into #6's branch, then #6.
+- Waiting on Vin: those three merges.
 
 ## Before anything
 
@@ -23,7 +27,7 @@
 
 ## Current state
 
-- All tests pass with `-race`. The full suites: 1,500 runs, 3,000 histories, about 355,000 operations, 0 failures.
+- All tests pass with `-race`. The full suites: 1,800 runs, 3,600 histories, about 427,000 operations, 0 failures.
 - Planted bugs used to test the harness (all caught): stale local reads, votes without the log check, ignoring fencing tokens, no deduplication. Commit-by-counting old terms is caught by a unit test only.
 - The demo page was tested in a headless DOM (jsdom, driving the real WebAssembly cluster through the whole tour) and the WebAssembly module in Node; it has not been looked at in a real browser yet, so layout and colours are unchecked by eye.
 - Page logic that reads the cluster state lives in `web/explain.js` (pure, tested). `app.js` only draws and forwards clicks. The background-clients switch parks each workload client's next step (`Sim.bgPaused` / `parked`); the CI suites never set it, and the check table is unchanged (1,500 runs, 355,222 operations).

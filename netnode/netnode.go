@@ -121,6 +121,7 @@ func Start(opts Options) (*Node, error) {
 	mux.HandleFunc("GET /v1/status", n.handleStatus)
 	mux.HandleFunc("GET /v1/watch", n.handleWatch)
 	mux.HandleFunc("POST /v1/members", n.handleMembers)
+	mux.HandleFunc("POST /v1/leader", n.handleTransfer)
 	n.httpSrv = &http.Server{Handler: guard(mux, n.knownHost), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	go n.loop()
 	go func() {
@@ -477,6 +478,45 @@ func (n *Node) handleMembers(w http.ResponseWriter, r *http.Request) {
 	case <-time.After(requestWait):
 		writeJSON(w, http.StatusGatewayTimeout, DoResponse{Error: "timed out"})
 	}
+}
+
+// TransferRequest is the body of POST /v1/leader: hand leadership to To.
+type TransferRequest struct {
+	To raft.NodeID `json:"to"`
+}
+
+// handleTransfer asks this node, which must be the leader, to hand
+// leadership to another voter, and answers once that voter leads (or after
+// requestWait).
+func (n *Node) handleTransfer(w http.ResponseWriter, r *http.Request) {
+	var tr TransferRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxClientBody)).Decode(&tr); err != nil || tr.To == raft.None {
+		writeJSON(w, http.StatusBadRequest, DoResponse{Error: "bad request"})
+		return
+	}
+	errc := make(chan error, 1)
+	if err := n.exec(func() { errc <- n.srv.TransferLeadership(tr.To) }); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, DoResponse{Error: err.Error()})
+		return
+	}
+	if err := <-errc; err != nil {
+		writeJSON(w, http.StatusConflict, DoResponse{Error: err.Error()})
+		return
+	}
+	deadline := time.Now().Add(requestWait)
+	for time.Now().Before(deadline) {
+		lead := make(chan raft.NodeID, 1)
+		if err := n.exec(func() { lead <- n.srv.Node().Leader() }); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, DoResponse{Error: err.Error()})
+			return
+		}
+		if <-lead == tr.To {
+			writeJSON(w, http.StatusOK, DoResponse{})
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	writeJSON(w, http.StatusGatewayTimeout, DoResponse{Error: "timed out waiting for the new leader"})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v interface{}) {
