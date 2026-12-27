@@ -3,7 +3,8 @@
 ## Status
 
 - Status: In review
-- Updated: 2026-12-25
+- Updated: 2026-12-27
+- 27 Dec (builder, Inbox 399): with a Windows contrast theme on, the colour key and the tour's progress were gone; redrawn with the theme's own colours at the end of web/style.css. Anything new that is only a background or a shadow needs a line there.
 - This session (24 Dec, builder): the three open drafts (#6 leader removal reply, #7 cover and live link, #8 leadership transfer) are now one draft, so Vin merges once. Also (25 Dec): the README opens with the live link, the stage and a picture; the demo site asks browsers to always use HTTPS. Dependabot now follows house's preset (monthly, one group, a week's wait after a release).
 - Earlier (23 Dec, builder): leadership transfer (Raft thesis 3.10: `TransferLeadership`, MsgTimeoutNow, `POST /v1/leader`, `raftkeep transfer ID`) and a duplicated-message fault in the simulator; new CI suite seeds 30001-30300 with transfers and duplicates. Full `raftkeep check`: 1,800 runs, 3,600 histories, 426,955 operations, 0 failed. A planted transfer bug failed 8 of 40 seeds. Draft PR stacked on the docs draft (#7). `web/` CI counts still say 1,500 (left to the manager's web/ claim).
 - Earlier (23 Dec, manager DevPulse session): the live demo has a picture now: `docs/screenshots/demo-1280.png` (taken from https://raftkeep.pages.dev at 1280 px, node 1 leading term 1), shown in the README, and `.devpulse.json` names it as the DevPulse cover plus the live site (the repo has no GitHub Website field). Cloudflare Pages is set up and `v0.1.0` is tagged, so those steps are done.
