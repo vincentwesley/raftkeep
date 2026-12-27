@@ -19,6 +19,9 @@ var CISuites = []Suite{
 	{Name: "3 nodes, kills + partitions + loss", FirstSeed: 1, Count: 1000, Configure: func(c *Config) {}},
 	{Name: "5 nodes, kills + partitions + loss", FirstSeed: 10_001, Count: 200, Configure: func(c *Config) { c.Nodes = 5 }},
 	{Name: "3 to 5 nodes, plus membership changes", FirstSeed: 20_001, Count: 300, Configure: func(c *Config) { c.Membership = true }},
+	{Name: "3 to 5 nodes, membership changes, leadership transfers, duplicated messages", FirstSeed: 30_001, Count: 300, Configure: func(c *Config) {
+		c.Membership, c.Transfers, c.Duplicate = true, true, true
+	}},
 }
 
 // SuiteReport aggregates one suite.
@@ -31,6 +34,8 @@ type SuiteReport struct {
 	Leaders, Snapshots int
 	ConfChanges        int
 	WatchEvents        int
+	Transfers          int
+	Duplicated         int
 	Failures           []Result
 }
 
@@ -51,6 +56,8 @@ func RunSuite(su Suite, progress func(Result)) SuiteReport {
 		rep.Snapshots += r.Stats.SnapshotsSent
 		rep.ConfChanges += r.Stats.ConfChanges
 		rep.WatchEvents += r.Stats.WatchEvents
+		rep.Transfers += r.Stats.Transfers
+		rep.Duplicated += r.Stats.Duplicated
 		if !r.OK() {
 			rep.Failed++
 			rep.Failures = append(rep.Failures, r)
@@ -66,12 +73,12 @@ func RunSuite(su Suite, progress func(Result)) SuiteReport {
 func Markdown(reps []SuiteReport) string {
 	var b strings.Builder
 	runs, failed, ops := 0, 0, 0
-	b.WriteString("| Suite | Seeds | Runs | Histories checked | Operations | Kills | Partitions | Leaders elected | Snapshots sent | Membership changes | Failed |\n")
-	b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("| Suite | Seeds | Runs | Histories checked | Operations | Kills | Partitions | Leaders elected | Snapshots sent | Membership changes | Leadership transfers | Messages duplicated | Failed |\n")
+	b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range reps {
-		fmt.Fprintf(&b, "| %s | %d to %d | %d | %d | %d | %d | %d | %d | %d | %d | %d |\n",
+		fmt.Fprintf(&b, "| %s | %d to %d | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d |\n",
 			r.Suite.Name, r.Suite.FirstSeed, r.Suite.FirstSeed+int64(r.Suite.Count)-1, r.Runs, 2*r.Runs,
-			r.KVOps+r.LockOps, r.Kills, r.Partitions, r.Leaders, r.Snapshots, r.ConfChanges, r.Failed)
+			r.KVOps+r.LockOps, r.Kills, r.Partitions, r.Leaders, r.Snapshots, r.ConfChanges, r.Transfers, r.Duplicated, r.Failed)
 		runs += r.Runs
 		failed += r.Failed
 		ops += r.KVOps + r.LockOps

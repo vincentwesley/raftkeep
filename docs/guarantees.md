@@ -10,7 +10,7 @@ Raftkeep is built for **crash-stop faults with durable disks** and an **asynchro
 - Messages may be lost, delayed, reordered and partitioned in any pattern, including partitions that separate clients from some nodes.
 - Disks are assumed to keep everything that was synced. Raft's safety depends on this: a node that forgets its vote or log after a crash can break every guarantee below.
 
-Not covered: Byzantine (lying) nodes, disk corruption or loss of synced data, message duplication by the network, and clocks that run at very different speeds.
+Not covered: Byzantine (lying) nodes, disk corruption or loss of synced data, and clocks that run at very different speeds.
 
 ## Consensus (the `raft` package)
 
@@ -22,6 +22,7 @@ Not covered: Byzantine (lying) nodes, disk corruption or loss of synced data, me
 | **No disruption from returning nodes.** | Pre-vote, plus followers ignore vote requests while they have heard from a leader within an election timeout. | `TestPartitionedFollowerDoesNotDisruptWithPreVote`. |
 | **A cut-off leader steps down.** | Check quorum: a leader that has not heard from a majority within an election timeout becomes a follower. | Simulated partitions; the demo's "Split the network". |
 | **Membership changes are safe.** | One voter added or removed at a time; a change takes effect when it is appended; a new leader must commit an entry in its term before it accepts a change; only one change may be pending. A leader that removes itself steps down when the change commits. | 300 simulated runs with random membership changes between 3 and 5 voters; `TestMembershipAddAndRemoveLeader`. |
+| **Leadership transfer** hands leadership to a chosen voter. | The leader stops taking proposals, brings the target's log up to date, then sends it TimeoutNow; the target campaigns at once and its vote requests skip the leader lease, but voters still check its log. The leader gives up after an election timeout. | `TestTransferLeadership`, `TestTransferCatchesUpTargetFirst`, `TestTransferGivesUpAfterElectionTimeout`; 300 simulated runs with random transfers. A planted bug (transfer votes skipping the log check, TimeoutNow sent before catch-up) failed 8 of 40 seeds. |
 | **Snapshots**: lagging or new nodes catch up. | Logs are compacted after a fixed number of applied entries; a follower behind the compaction point is sent the snapshot. | `TestSnapshotCatchesUpLaggingFollower`; thousands of snapshot transfers per CI run. |
 
 **Liveness** is not guaranteed in general (no consensus protocol can promise it in an asynchronous network). The simulator checks a practical version: once the network heals and every node restarts, every outstanding client request completes within 8 seconds of simulated time, and all replicas converge to the same state.
@@ -62,8 +63,8 @@ Not covered: Byzantine (lying) nodes, disk corruption or loss of synced data, me
 
 The simulator runs the real `raft`, `kv` and `server` code in one process, with a single seeded random source, so every run can be replayed exactly (`raftkeep sim -seed S`).
 
-Modelled: crashes and restarts at any point, partitions (random splits, isolating the leader, clients on either side), message loss up to 25%, random delays with occasional long tails, membership changes, background key-value, lock and watch clients, stalled lock holders.
+Modelled: crashes and restarts at any point, partitions (random splits, isolating the leader, clients on either side), message loss up to 25%, random delays with occasional long tails, membership changes, leadership transfers, duplicated messages (about 1 in 20), background key-value, lock and watch clients, stalled lock holders.
 
-Not modelled: disk faults, duplicated messages, clock skew between nodes, real wall-clock timing and real network sockets (those are covered only by `netnode`'s integration test).
+Not modelled: disk faults, clock skew between nodes, real wall-clock timing and real network sockets (those are covered only by `netnode`'s integration test).
 
 A passing check means no bug was found in these histories, not that none exists.

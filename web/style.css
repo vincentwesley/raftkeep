@@ -203,3 +203,11 @@ output { font-family: var(--mono); color: var(--text); }
 .box.commitmark { width: 4px; height: 22px; background: var(--accent); }
 .loggrid td.mine, .box.mine { outline: 3px solid var(--peach); outline-offset: 1px; }
 .loglist li.mine { color: var(--peach); }
+
+/* Windows contrast themes replace every background and drop shadows: what is chosen or drawn as a small shape is redrawn with the theme's own colours. */
+@media (forced-colors: active) {
+  .sw { forced-color-adjust: none; }
+  .tourdots li { outline: 1px solid CanvasText; }
+  .tourdots li.done { forced-color-adjust: none; background: CanvasText; }
+  .tourdots li.now { forced-color-adjust: none; background: Highlight; }
+}

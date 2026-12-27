@@ -90,6 +90,11 @@ type Node struct {
 	prs              map[NodeID]*progress
 	pendingConfIndex uint64
 	noopIndex        uint64
+	// leadTransferee is the voter this leader is handing leadership to
+	// (None when no transfer is under way); transferElapsed counts the
+	// ticks since the transfer began.
+	leadTransferee  NodeID
+	transferElapsed int
 
 	msgs         []Message
 	snapToApply  *Snapshot
@@ -236,6 +241,9 @@ func (n *Node) recomputeConfig() {
 	n.cfg, n.cfgIndex = cfg, idx
 	if n.state == Leader {
 		n.syncProgress()
+		if !n.cfg.Contains(n.leadTransferee) {
+			n.leadTransferee = None
+		}
 	}
 }
 
@@ -278,6 +286,7 @@ func (n *Node) becomeFollower(term uint64, lead NodeID) {
 	n.state, n.lead = Follower, lead
 	n.prs, n.votes = nil, nil
 	n.stepDownNext = false
+	n.leadTransferee = None
 	n.resetTimers()
 }
 
@@ -285,27 +294,31 @@ func (n *Node) becomePreCandidate() {
 	n.state, n.lead = PreCandidate, None
 	n.votes = map[NodeID]bool{}
 	n.resetTimers()
-	n.requestVotes(MsgPreVote, n.term+1)
+	n.requestVotes(MsgPreVote, n.term+1, false)
 }
 
-func (n *Node) becomeCandidate() {
+func (n *Node) becomeCandidate() { n.campaign(false) }
+
+// campaign starts an election in the next term. transfer marks one the
+// leader asked for, which voters accept despite their leader lease.
+func (n *Node) campaign(transfer bool) {
 	n.term++
 	n.votedFor = n.id
 	n.dirty = true
 	n.state, n.lead = Candidate, None
 	n.votes = map[NodeID]bool{}
 	n.resetTimers()
-	n.requestVotes(MsgVote, n.term)
+	n.requestVotes(MsgVote, n.term, transfer)
 }
 
-func (n *Node) requestVotes(t MsgType, term uint64) {
+func (n *Node) requestVotes(t MsgType, term uint64, transfer bool) {
 	n.votes[n.id] = true
 	if n.tallyAndAdvance() {
 		return
 	}
 	for _, id := range n.cfg.Voters {
 		if id != n.id {
-			n.send(Message{Type: t, To: id, Term: term, LastIndex: n.lastIndex(), LastTerm: n.lastTerm()})
+			n.send(Message{Type: t, To: id, Term: term, LastIndex: n.lastIndex(), LastTerm: n.lastTerm(), Transfer: transfer})
 		}
 	}
 }
@@ -340,6 +353,7 @@ func (n *Node) tallyAndAdvance() bool {
 func (n *Node) becomeLeader() {
 	n.state, n.lead = Leader, n.id
 	n.votes = nil
+	n.leadTransferee = None
 	n.resetTimers()
 	n.prs = map[NodeID]*progress{}
 	n.syncProgress()
@@ -391,6 +405,14 @@ func (n *Node) Tick() {
 func (n *Node) tickLeader() {
 	n.heartbeatElapsed++
 	n.electionElapsed++
+	if n.leadTransferee != None {
+		// A transfer that has not finished within an election timeout is
+		// given up, so the leader takes requests again.
+		n.transferElapsed++
+		if n.transferElapsed >= n.electionTimeout {
+			n.leadTransferee = None
+		}
+	}
 	if n.electionElapsed >= n.electionTimeout {
 		n.electionElapsed = 0
 		if n.checkQuorum && !n.quorumActive() {
@@ -433,6 +455,9 @@ func (n *Node) Propose(data []byte) (index, term uint64, err error) {
 	if n.state != Leader {
 		return 0, 0, ErrNotLeader
 	}
+	if n.leadTransferee != None {
+		return 0, 0, ErrTransferring
+	}
 	n.appendLocal(Entry{Type: EntryNormal, Data: data})
 	n.maybeCommit()
 	n.broadcastAppend()
@@ -448,6 +473,8 @@ func (n *Node) ProposeConfChange(cc ConfChange) (index, term uint64, err error) 
 	switch {
 	case n.state != Leader:
 		return 0, 0, ErrNotLeader
+	case n.leadTransferee != None:
+		return 0, 0, ErrTransferring
 	case n.commit < n.noopIndex:
 		return 0, 0, ErrConfNotReady
 	case n.pendingConfIndex > n.commit:
@@ -467,6 +494,33 @@ func (n *Node) ProposeConfChange(cc ConfChange) (index, term uint64, err error) 
 	n.maybeCommit()
 	n.broadcastAppend()
 	return n.lastIndex(), n.term, nil
+}
+
+// TransferLeadership hands leadership to voter to (Raft thesis section 3.10).
+// The leader stops taking proposals, brings to's log up to date, then sends
+// it MsgTimeoutNow so it starts an election at once; to wins it unless
+// another node's log is longer. The transfer is given up after an election
+// timeout. Transferring to the leader itself does nothing.
+func (n *Node) TransferLeadership(to NodeID) error {
+	defer n.flush()
+	switch {
+	case n.state != Leader:
+		return ErrNotLeader
+	case to == n.id:
+		return nil
+	case !n.cfg.Contains(to):
+		return ErrTransferTarget
+	case n.leadTransferee == to:
+		return nil
+	}
+	n.leadTransferee, n.transferElapsed = to, 0
+	n.electionElapsed = 0
+	if pr := n.prs[to]; pr != nil && pr.Match == n.lastIndex() {
+		n.send(Message{Type: MsgTimeoutNow, To: to})
+	} else {
+		n.sendAppend(to)
+	}
+	return nil
 }
 
 // Ready holds the output of the node since the last call.
@@ -520,7 +574,7 @@ func (n *Node) Step(m Message) {
 	}
 	switch {
 	case m.Term > n.term:
-		if (m.Type == MsgVote || m.Type == MsgPreVote) && n.inLease() {
+		if (m.Type == MsgVote || m.Type == MsgPreVote) && n.inLease() && !m.Transfer {
 			// A leader (or follower that heard one recently) ignores campaigns:
 			// this keeps partitioned or removed nodes from disrupting the cluster.
 			return
@@ -606,6 +660,12 @@ func (n *Node) stepCandidate(m Message) {
 
 func (n *Node) stepFollower(m Message) {
 	switch m.Type {
+	case MsgTimeoutNow:
+		// The leader hands over: campaign now, skipping pre-vote (the leader
+		// itself will vote for us once our log is as long as its own).
+		if n.promotable() && m.From == n.lead {
+			n.campaign(true)
+		}
 	case MsgApp:
 		n.electionElapsed, n.lead = 0, m.From
 		n.handleAppend(m)
@@ -735,6 +795,9 @@ func (n *Node) stepLeader(m Message) {
 		}
 	}
 	pr.ProbeSent = false
+	if m.From == n.leadTransferee && pr.Match == n.lastIndex() {
+		n.send(Message{Type: MsgTimeoutNow, To: m.From})
+	}
 	if n.maybeCommit() {
 		if n.state != Leader {
 			return
@@ -872,6 +935,8 @@ type Status struct {
 	// check-quorum interval.
 	ElectionElapsed int
 	ElectionTimeout int
+	// LeadTransferee is the voter a leader is handing over to, or None.
+	LeadTransferee NodeID
 }
 
 // Status returns a copy of the node's state.
@@ -882,6 +947,7 @@ func (n *Node) Status() Status {
 		Config: n.cfg.Clone(), ElectionElapsed: n.electionElapsed, ElectionTimeout: n.randomTimeout,
 	}
 	if n.state == Leader {
+		s.LeadTransferee = n.leadTransferee
 		s.ElectionTimeout = n.electionTimeout
 		s.Progress = map[NodeID]ProgressStatus{}
 		for id, pr := range n.prs {

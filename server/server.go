@@ -173,12 +173,30 @@ func (s *Server) Submit(req kv.Request, reply Reply) {
 		return
 	}
 	idx, term, err := s.node.Propose(data)
+	if errors.Is(err, raft.ErrTransferring) {
+		// Leadership is being handed over: ask the client to try again
+		// shortly (it will find the new leader).
+		reply(kv.Result{}, ErrRetry)
+		return
+	}
 	if err != nil {
 		reply(kv.Result{}, NotLeaderError{Leader: s.node.Leader()})
 		return
 	}
 	s.pending[idx] = pending{term: term, reply: reply}
 	s.process()
+}
+
+// TransferLeadership asks this node, if it leads, to hand leadership to voter
+// to (see raft.Node.TransferLeadership). The new leader is known once it has
+// been elected; the call itself returns at once.
+func (s *Server) TransferLeadership(to raft.NodeID) error {
+	err := s.node.TransferLeadership(to)
+	if errors.Is(err, raft.ErrNotLeader) {
+		err = NotLeaderError{Leader: s.node.Leader()}
+	}
+	s.process()
+	return err
 }
 
 // ProposeConfChange starts a membership change; reply gets an empty result
@@ -250,18 +268,6 @@ func (s *Server) process() {
 	rd := s.node.Ready()
 	s.out = append(s.out, rd.Messages...)
 
-	// Requests proposed in an earlier term may never commit: let clients retry.
-	if t, lead := s.node.Term(), s.node.IsLeader(); t != s.lastTerm || (s.wasLeader && !lead) {
-		s.failPending(ErrRetry)
-		s.lastTerm = t
-	}
-	if lead := s.node.IsLeader(); lead && !s.wasLeader {
-		s.becameLeader()
-	} else if !lead && s.wasLeader {
-		s.deadlines, s.expiring = map[uint64]int64{}, map[uint64]bool{}
-	}
-	s.wasLeader = s.node.IsLeader()
-
 	if rd.Snapshot != nil {
 		if err := s.store.Restore(rd.Snapshot.Data); err != nil {
 			panic(fmt.Sprintf("server %d: restore snapshot: %v", s.opts.ID, err))
@@ -277,9 +283,25 @@ func (s *Server) process() {
 			}
 		}
 	}
+	// Apply what committed before failing what is still pending: a leader that
+	// steps down in the same step that commits entries (it removed itself, or a
+	// newer term arrived with the reply that committed them) must still answer
+	// those requests with their real results.
 	for _, e := range rd.Committed {
 		s.apply(e)
 	}
+
+	// Requests proposed in an earlier term may never commit: let clients retry.
+	if t, lead := s.node.Term(), s.node.IsLeader(); t != s.lastTerm || (s.wasLeader && !lead) {
+		s.failPending(ErrRetry)
+		s.lastTerm = t
+	}
+	if lead := s.node.IsLeader(); lead && !s.wasLeader {
+		s.becameLeader()
+	} else if !lead && s.wasLeader {
+		s.deadlines, s.expiring = map[uint64]int64{}, map[uint64]bool{}
+	}
+	s.wasLeader = s.node.IsLeader()
 	if applied := s.store.Applied(); applied-s.lastSnapIndex >= s.snapshotEvery {
 		if err := s.node.Compact(applied, s.store.Snapshot()); err == nil {
 			s.lastSnapIndex = applied

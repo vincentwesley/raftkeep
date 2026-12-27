@@ -46,6 +46,8 @@ type Config struct {
 
 	Faults     bool // random kills, restarts, partitions, loss and delay spikes
 	Membership bool // random add/remove of voters (needs Faults)
+	Transfers  bool // random leadership transfers (needs Faults)
+	Duplicate  bool // the network delivers about one message in 20 twice
 	FaultMinMs int64
 	FaultMaxMs int64
 
@@ -191,6 +193,7 @@ type Stats struct {
 	SnapshotsSent                                   int
 	MessagesSent, MessagesDropped                   int
 	WatchEvents, WatchResyncs                       int
+	Transfers, Duplicated                           int
 }
 
 // Narration is one line of the demo's event log.
@@ -369,6 +372,14 @@ func (s *Sim) send(e *Envelope) {
 		s.inflight[e.ID] = e
 	}
 	s.after(delay, func() { s.deliver(e) })
+	if s.cfg.Duplicate && !e.Dropped && s.rng.Intn(20) == 0 {
+		// The same message again, later: Raft and the client protocol must
+		// both shrug off duplicates.
+		s.stats.Duplicated++
+		dup := *e
+		again := delay + s.rng.Int63n(4*s.cfg.MaxDelayMs+1)
+		s.after(again, func() { s.deliver(&dup) })
+	}
 }
 
 func (s *Sim) deliver(e *Envelope) {
